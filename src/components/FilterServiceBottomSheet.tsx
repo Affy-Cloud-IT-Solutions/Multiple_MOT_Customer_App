@@ -79,112 +79,23 @@ export const isServiceMatch = (service: any, filterKey: string): boolean => {
   return name.includes(key) || key.includes(name);
 };
 
-const STANDARD_BOOKABLE_SERVICES: ServiceItem[] = [
-  {
-    id: 'filter_mot',
-    title: 'MOT Test (Class 4)',
-    name: 'MOT Test (Class 4)',
-    keyword: 'mot',
-    category: 'MOT',
-    icon: 'shield-check',
-    iconColor: '#10B981',
-    iconBg: '#10B98118',
-    description: 'Official DVSA Class 4 vehicle safety & emissions inspection',
-    duration: 45,
-    minPrice: 45,
-  },
-  {
-    id: 'filter_full',
-    title: 'Full Service',
-    name: 'Full Service',
-    keyword: 'full service',
-    category: 'Servicing',
-    icon: 'car-cog',
-    iconColor: '#1677FF',
-    iconBg: '#1677FF18',
-    description: 'Comprehensive 70+ point annual inspection + filter renewal',
-    duration: 180,
-    minPrice: 120,
-  },
-  {
-    id: 'filter_interim',
-    title: 'Interim Service',
-    name: 'Interim Service',
-    keyword: 'interim',
-    category: 'Servicing',
-    icon: 'car-wrench',
-    iconColor: '#0284C7',
-    iconBg: '#0284C718',
-    description: 'Essential 6-month / 6,000-mile 35+ point service',
-    duration: 90,
-    minPrice: 80,
-  },
-  {
-    id: 'filter_major',
-    title: 'Major Service',
-    name: 'Major Service',
-    keyword: 'major',
-    category: 'Servicing',
-    icon: 'car-settings',
-    iconColor: '#8B5CF6',
-    iconBg: '#8B5CF618',
-    description: 'Master 24-month overhaul including spark plugs & diagnostic check',
-    duration: 240,
-    minPrice: 170,
-  },
-  {
-    id: 'filter_oil',
-    title: 'Oil & Filter Change',
-    name: 'Oil & Filter Change',
-    keyword: 'oil',
-    category: 'Servicing',
-    icon: 'oil',
-    iconColor: '#F97316',
-    iconBg: '#F9731618',
-    description: 'Engine oil drain & fresh filter replacement',
-    duration: 45,
-    minPrice: 45,
-  },
-  {
-    id: 'filter_aircon',
-    title: 'Air Conditioning Regas',
-    name: 'Air Conditioning Regas',
-    keyword: 'air con',
-    category: 'Workshop Add-on',
-    icon: 'snowflake',
-    iconColor: '#06B6D4',
-    iconBg: '#06B6D418',
-    description: 'Air con refrigerant gas recharge and leak check',
-    duration: 60,
-    minPrice: 60,
-  },
-  {
-    id: 'filter_alignment',
-    title: 'Wheel Alignment',
-    name: 'Wheel Alignment',
-    keyword: 'wheel alignment',
-    category: 'Workshop Add-on',
-    icon: 'tire',
-    iconColor: '#EC4899',
-    iconBg: '#EC489918',
-    description: 'Laser tracking and steering geometry alignment',
-    duration: 45,
-    minPrice: 40,
-  },
-  {
-    id: 'filter_diag',
-    title: 'Diagnostic Engine Scan',
-    name: 'Diagnostic Engine Scan',
-    keyword: 'diag',
-    category: 'Workshop Add-on',
-    icon: 'engine',
-    iconColor: '#EAB308',
-    iconBg: '#EAB30818',
-    description: 'OBD-II computer fault code reading and live sensor check',
-    duration: 45,
-    minPrice: 45,
-  },
-];
+const getServiceIconMeta = (name: string = '', category: string = '') => {
+  const s = `${name} ${category}`.toLowerCase();
+  if (/\bmot\b/i.test(s)) return { icon: 'shield-check', iconColor: '#10B981', iconBg: '#10B98118' };
+  if (s.includes('full')) return { icon: 'car-cog', iconColor: '#1677FF', iconBg: '#1677FF18' };
+  if (s.includes('interim') || /\boil\b/i.test(s)) return { icon: 'oil', iconColor: '#8B5CF6', iconBg: '#8B5CF618' };
+  if (s.includes('major')) return { icon: 'car-wrench', iconColor: '#D97706', iconBg: '#F59E0B18' };
+  if (s.includes('clutch') || s.includes('gear') || s.includes('flywheel') || s.includes('transmiss')) return { icon: 'cog-sync', iconColor: '#9333EA', iconBg: '#9333EA18' };
+  if (s.includes('brake') || s.includes('pad') || s.includes('disc')) return { icon: 'car-brake-alert', iconColor: '#EF4444', iconBg: '#EF444418' };
+  if (s.includes('battery') || s.includes('electric') || s.includes('alternator')) return { icon: 'car-battery', iconColor: '#EAB308', iconBg: '#EAB30818' };
+  if (s.includes('suspension') || s.includes('spring') || s.includes('shock') || s.includes('strut')) return { icon: 'car-traction-control', iconColor: '#4F46E5', iconBg: '#4F46E518' };
+  if (s.includes('tyre') || s.includes('tire') || s.includes('track') || (s.includes('wheel') && !s.includes('flywheel')) || s.includes('align')) return { icon: 'tire', iconColor: '#F59E0B', iconBg: '#F59E0B18' };
+  if (s.includes('diag') || s.includes('scan') || s.includes('fault') || s.includes('ecu')) return { icon: 'engine', iconColor: '#06B6D4', iconBg: '#06B6D418' };
+  if (/\b(air\s*con|aircon|air\s*conditioning|regas|ac)\b/i.test(s) || s.includes('condit')) return { icon: 'snowflake', iconColor: '#3B82F6', iconBg: '#3B82F618' };
+  if (s.includes('exhaust') || s.includes('dpf') || s.includes('emission') || s.includes('pipe') || s.includes('silencer') || s.includes('muffler')) return { icon: 'pipe', iconColor: '#6366F1', iconBg: '#6366F118' };
+  if (category.toLowerCase() === 'custom') return { icon: 'star-circle-outline', iconColor: '#EC4899', iconBg: '#EC489918' };
+  return { icon: 'wrench', iconColor: '#EC4899', iconBg: '#EC489918' };
+};
 
 export interface FilterServiceBottomSheetProps {
   visible: boolean;
@@ -226,15 +137,65 @@ export default function FilterServiceBottomSheet({
     }
   }, [visible, fetchServices, fetchServiceCategories]);
 
-  // Standard BookMyGarage Category Tabs
-  const categoryTabs = useMemo(() => {
-    return ['All', 'MOT', 'Servicing', 'Workshop Add-on'];
-  }, []);
-
-  // Standard BookMyGarage Services List (No redundant extra catalog)
+  // API-driven Bookable Services List (Super Admin catalog + Approved Custom services)
   const allServices: ServiceItem[] = useMemo(() => {
-    return STANDARD_BOOKABLE_SERVICES;
-  }, []);
+    const active = Array.isArray(contextServices)
+      ? contextServices.filter((s: any) => s && s.isActive !== false && s.status !== 'Pending' && s.status !== 'Rejected')
+      : [];
+
+    return active.map((s: any) => {
+      const cat = s.isCustom && (!s.category || s.category === 'Other') ? 'Custom' : (s.category || 'Servicing');
+      const iconMeta = getServiceIconMeta(s.name, cat);
+      const cc1500 = s.ccPricing?.enabled ? Number(s.ccPricing?.['1501_to_2000']) : NaN;
+      const basePrice = !isNaN(cc1500) && cc1500 > 0 ? cc1500 : (Number(s.price) || undefined);
+      return {
+        id: String(s.id || s._id || s.name),
+        title: s.name,
+        name: s.name,
+        keyword: s.name,
+        category: cat,
+        icon: iconMeta.icon,
+        iconColor: iconMeta.iconColor,
+        iconBg: iconMeta.iconBg,
+        description: s.description || `${cat} workshop service`,
+        duration: Number(s.duration) || 60,
+        price: basePrice,
+        minPrice: basePrice,
+      };
+    });
+  }, [contextServices]);
+
+  // API-driven Category Tabs (Super Admin categories + Custom category when approved custom services exist)
+  const categoryTabs = useMemo(() => {
+    const tabs: string[] = ['All'];
+    const seen = new Set<string>(['all']);
+
+    const sortedCategories = Array.isArray(serviceCategories)
+      ? [...serviceCategories].filter((c: any) => c && c.isActive !== false).sort((a: any, b: any) => (a.sortOrder ?? 99) - (b.sortOrder ?? 99))
+      : [];
+
+    sortedCategories.forEach((c: any) => {
+      const name = String(c.name || '').trim();
+      if (!name) return;
+      const key = name.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        tabs.push(name);
+      }
+    });
+
+    allServices.forEach((s) => {
+      const cat = String(s.category || '').trim();
+      if (!cat) return;
+      const key = cat.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        tabs.push(cat);
+      }
+    });
+
+    return tabs;
+  }, [serviceCategories, allServices]);
 
   const allServicesRef = useRef<ServiceItem[]>(allServices);
   useEffect(() => {

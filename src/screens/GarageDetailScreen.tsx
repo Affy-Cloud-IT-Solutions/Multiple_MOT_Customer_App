@@ -18,7 +18,7 @@ import {
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import Toast from 'react-native-toast-message';
 import { useAppTheme } from '../context/ThemeContext';
-import { useAppValues, BASE_URL, resolveEngineBracket, CC_BRACKET_NAMES } from '../context/DataContext';
+import { useAppValues, BASE_URL, resolveEngineBracket, CC_BRACKET_NAMES, resolveGarageServicePrice, buildGarageServicesFromApi } from '../context/DataContext';
 import { fonts } from '../theme/theme';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { openGarageDirections } from '../utils/mapUtils';
@@ -182,57 +182,10 @@ export default function GarageDetailScreen({ route, navigation }: any) {
     });
   }, [selectedServices, getRoutineServiceKey]);
 
-  // Dynamic Effective Price calculation for any service (BookMyGarage engine)
+  // Dynamic Effective Price calculation for any service (Routine CC-tiers, Catalog/Custom CC-tiers & MOT Combo)
   const getServiceEffectivePrice = useCallback((service: any) => {
-    if (!service) return 0;
-    const routineKey = getRoutineServiceKey(service.name);
-    const garagePricing = garage?.pricing;
-
-    // 1. Routine Servicing: CC-specific bracket price
-    if (routineKey && garagePricing) {
-      let tierObj: any = null;
-      if (Array.isArray(garagePricing.servicing)) {
-        tierObj = garagePricing.servicing.find((s: any) => 
-          s.bracket === activeCcBracket || 
-          s.bracket === activeCcBracket?.replace('_to_', '-')?.replace('_and_above', '+')
-        );
-      } else if (garagePricing.servicing && typeof garagePricing.servicing === 'object') {
-        const altKey = activeCcBracket?.replace('-', '_to_')?.replace('+', '_and_above');
-        tierObj = garagePricing.servicing[activeCcBracket] || 
-                  garagePricing.servicing[altKey] || 
-                  garagePricing.servicing['bracket_' + altKey] || 
-                  garagePricing.servicing['1501-2000cc'];
-      } else if (garagePricing.servicingTiers) {
-        tierObj = garagePricing.servicingTiers[activeCcBracket] || garagePricing.servicingTiers['1501_to_2000'];
-      }
-
-      if (tierObj) {
-        if (routineKey === 'oilChange' && (tierObj.oilChange !== undefined || tierObj.oilFilter !== undefined)) {
-          return Number(tierObj.oilChange ?? tierObj.oilFilter);
-        }
-        if (tierObj[routineKey] !== undefined) {
-          return Number(tierObj[routineKey]);
-        }
-      }
-    }
-
-    // 2. MOT Combo Discount logic
-    const isMot = (service.category || '').toLowerCase().includes('mot') || (service.name || '').toLowerCase().includes('mot');
-    if (isMot && garagePricing?.mot) {
-      if (hasFullOrMajorSelected && (garagePricing.mot.comboWithFullMajor !== undefined || garagePricing.mot.comboPriceWithService !== undefined)) {
-        return Number(garagePricing.mot.comboWithFullMajor ?? garagePricing.mot.comboPriceWithService);
-      }
-      const hasInterim = selectedServices.some(s => getRoutineServiceKey(s?.name) === 'interim');
-      if (hasInterim && garagePricing.mot.comboWithInterim !== undefined) {
-        return Number(garagePricing.mot.comboWithInterim);
-      }
-      if (garagePricing.mot.standalonePrice !== undefined || garagePricing.mot.class4Standalone !== undefined) {
-        return Number(garagePricing.mot.standalonePrice ?? garagePricing.mot.class4Standalone);
-      }
-    }
-
-    return Number(service.price) || 0;
-  }, [garage?.pricing, activeCcBracket, selectedServices, hasFullOrMajorSelected, getRoutineServiceKey]);
+    return resolveGarageServicePrice(service, garage?.pricing, activeCcBracket, selectedServices);
+  }, [garage?.pricing, activeCcBracket, selectedServices]);
 
   // Mobility / Delivery option state: 'dropOff' | 'collectAndDeliver' | 'courtesyCar'
   const [selectedMobilityOption, setSelectedMobilityOption] = useState<'dropOff' | 'collectAndDeliver' | 'courtesyCar'>('dropOff');
@@ -1275,6 +1228,7 @@ export default function GarageDetailScreen({ route, navigation }: any) {
         mobilityOption: selectedMobilityOption,
         deliveryFee,
         engineBracket: activeCcBracket,
+        engineCapacity: vehicleCc,
         status: 'Pending',
         date: selectedDate,
       });
@@ -1387,91 +1341,10 @@ export default function GarageDetailScreen({ route, navigation }: any) {
   // Target service selected from Home / GarageList
   const targetServiceQuery = route?.params?.serviceName || route?.params?.serviceFilter || route?.params?.serviceTitle || '';
 
-  // Build active garage services using standard BookMyGarage structure:
-  // 1. MOT Test (Class 4)
-  // 2. Full Service (Popular)
-  // 3. Interim Service
-  // 4. Major Service
-  // 5. Oil & Filter Change
-  // 6. Custom workshop add-ons from garage.pricing.customProducts
+  // Build active garage services exclusively from live garage API data (services + pricing)
   const allActiveServices = useMemo(() => {
-    const list: any[] = [];
-    const garagePricing = garage?.pricing;
-
-    // 1. MOT Test (Class 4)
-    list.push({
-      _id: 'svc_mot_class4',
-      id: 'svc_mot_class4',
-      name: 'MOT Test (Class 4)',
-      category: 'MOT',
-      duration: 45,
-      description: 'Official DVSA roadworthiness & emissions inspection for Class 4 passenger vehicles.',
-      price: Number(garagePricing?.mot?.standalonePrice || garagePricing?.mot?.class4Standalone || 45),
-    });
-
-    // 2. Full Service (Popular)
-    list.push({
-      _id: 'svc_full_service',
-      id: 'svc_full_service',
-      name: 'Full Service',
-      category: 'Servicing',
-      duration: 180,
-      description: 'Comprehensive 70+ point annual service including full filter renewal, fluid checks & safety inspection.',
-      popular: true,
-      price: 120,
-    });
-
-    // 3. Interim Service
-    list.push({
-      _id: 'svc_interim_service',
-      id: 'svc_interim_service',
-      name: 'Interim Service',
-      category: 'Servicing',
-      duration: 90,
-      description: 'Essential 6-month / 6,000-mile 35+ point service with engine oil & filter renewal and safety check.',
-      price: 80,
-    });
-
-    // 4. Major Service
-    list.push({
-      _id: 'svc_major_service',
-      id: 'svc_major_service',
-      name: 'Major Service',
-      category: 'Servicing',
-      duration: 240,
-      description: 'Comprehensive 24-month master service including spark plugs / fuel filter, full diagnostic scan & fluid renewal.',
-      price: 170,
-    });
-
-    // 5. Oil & Filter Change
-    list.push({
-      _id: 'svc_oil_filter',
-      id: 'svc_oil_filter',
-      name: 'Oil & Filter Change',
-      category: 'Servicing',
-      duration: 45,
-      description: 'Engine oil drain & refill with manufacturer-grade synthetic oil plus brand new oil filter replacement.',
-      price: 45,
-    });
-
-    // 6. Custom Workshop Add-on Products from garage.pricing.customProducts
-    if (Array.isArray(garagePricing?.customProducts) && garagePricing.customProducts.length > 0) {
-      garagePricing.customProducts.forEach((cp: any, idx: number) => {
-        if (!cp || !cp.name) return;
-        list.push({
-          _id: cp._id || cp.id || `cp_${idx}`,
-          id: cp.id || cp._id || `cp_${idx}`,
-          name: cp.name,
-          category: 'Workshop Add-on',
-          duration: Number(cp.duration) || 60,
-          description: cp.description || 'Workshop specialised vehicle service add-on.',
-          price: Number(cp.price) || 0,
-        });
-      });
-    }
-
-    return list;
-  }, [garage?.pricing]);
+    return buildGarageServicesFromApi(garage);
+  }, [garage]);
 
   const unselectedServices = useMemo(() => {
     return allActiveServices.filter((s: any) => !isServiceSelected(s));
@@ -1998,14 +1871,23 @@ export default function GarageDetailScreen({ route, navigation }: any) {
                 <TouchableOpacity
                   style={[
                     styles.mobilityPill,
-                    selectedMobilityOption === 'collectAndDeliver'
-                      ? { backgroundColor: theme.colors.primary + '18', borderColor: theme.colors.primary }
-                      : { backgroundColor: theme.colors.card, borderColor: theme.colors.border },
+                    {
+                      backgroundColor: theme.colors.card,
+                      borderColor: theme.colors.border,
+                      opacity: 0.48,
+                    },
                   ]}
-                  onPress={() => setSelectedMobilityOption('collectAndDeliver')}
+                  activeOpacity={0.85}
+                  onPress={() => {
+                    Toast.show({
+                      type: 'info',
+                      text1: 'Collection & Delivery',
+                      text2: 'This feature coming soon.',
+                    });
+                  }}
                 >
-                  <Text style={[styles.mobilityPillText, { color: selectedMobilityOption === 'collectAndDeliver' ? theme.colors.primary : theme.colors.placeholder }]}>
-                    Collect & Deliver (+£{Number(garage.pricing.delivery.collectAndDeliver.price ?? 15)})
+                  <Text style={[styles.mobilityPillText, { color: theme.colors.placeholder }]}>
+                    Collect & Deliver (Coming Soon)
                   </Text>
                 </TouchableOpacity>
               )}

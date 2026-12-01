@@ -13,13 +13,13 @@ import {
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import Toast from 'react-native-toast-message';
 import { useAppTheme } from '../context/ThemeContext';
-import { useAppValues, BASE_URL, resolveEngineBracket, CC_BRACKET_NAMES } from '../context/DataContext';
+import { useAppValues, BASE_URL, resolveEngineBracket, CC_BRACKET_NAMES, resolveGarageServicePrice, buildGarageServicesFromApi } from '../context/DataContext';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { validateNewVehicleForm } from '../utils/validationUtils';
 import { fonts } from '../theme/theme';
 
 export default function BookingScreen({ route, navigation }: any) {
-  const { theme } = useAppTheme();
+  const { theme, isDarkMode } = useAppTheme();
   const { customers, vehicles, alerts, addAlert, addAudit, addVehicle, lookupVehicle, user, token, cancelBooking, rescheduleBooking, authFetch, serviceCategories = [] } = useAppValues();
 
   // Find active customer
@@ -190,41 +190,10 @@ export default function BookingScreen({ route, navigation }: any) {
   }, [otherServices]);
 
   const selectedVehicleCc = selectedVehicle?.engineCapacity ? Number(selectedVehicle.engineCapacity) : undefined;
-  const vehicleCcBracket = selectedVehicleCc ? resolveEngineBracket(selectedVehicleCc) : '1501-2000cc';
+  const vehicleCcBracket = resolveEngineBracket(selectedVehicleCc);
 
   const getServicePrice = React.useCallback((svc: any) => {
-    if (!svc) return 0;
-    const sName = (svc.name || '').toLowerCase();
-    const pricing = selectedGarage?.pricing;
-    if (pricing && pricing.servicing) {
-      let tierObj: any = null;
-      if (Array.isArray(pricing.servicing)) {
-        tierObj = pricing.servicing.find((s: any) => s.bracket === vehicleCcBracket);
-      } else if (typeof pricing.servicing === 'object') {
-        const altKey = vehicleCcBracket?.replace('-', '_to_')?.replace('+', '_and_above');
-        tierObj = pricing.servicing[vehicleCcBracket] || pricing.servicing[altKey] || pricing.servicing['1501-2000cc'];
-      }
-      if (tierObj) {
-        if (sName.includes('full')) return Number(tierObj.full) || Number(svc.price) || 0;
-        if (sName.includes('interim')) return Number(tierObj.interim) || Number(svc.price) || 0;
-        if (sName.includes('major')) return Number(tierObj.major) || Number(svc.price) || 0;
-        if (sName.includes('oil')) return Number(tierObj.oilChange ?? tierObj.oilFilter) || Number(svc.price) || 0;
-      }
-    }
-    const isMot = sName.includes('mot') || (svc.category || '').toLowerCase().includes('mot');
-    if (isMot && pricing?.mot) {
-      const hasFullOrMajor = selectedServices.some(s => {
-        const n = (s?.name || '').toLowerCase();
-        return n.includes('full') || n.includes('major');
-      });
-      if (hasFullOrMajor && (pricing.mot.comboWithFullMajor !== undefined || pricing.mot.comboPriceWithService !== undefined)) {
-        return Number(pricing.mot.comboWithFullMajor ?? pricing.mot.comboPriceWithService);
-      }
-      if (pricing.mot.standalonePrice !== undefined || pricing.mot.class4Standalone !== undefined) {
-        return Number(pricing.mot.standalonePrice ?? pricing.mot.class4Standalone);
-      }
-    }
-    return Number(svc.price) || 0;
+    return resolveGarageServicePrice(svc, selectedGarage?.pricing, vehicleCcBracket, selectedServices);
   }, [selectedGarage?.pricing, vehicleCcBracket, selectedServices]);
 
   const totalServicePrice = React.useMemo(() => {
@@ -268,79 +237,9 @@ export default function BookingScreen({ route, navigation }: any) {
     return totalServicePrice + deliveryFee;
   }, [totalServicePrice, deliveryFee]);
 
-  // Available garage services built cleanly from BookMyGarage structure
+  // Available garage services built exclusively from live garage API data
   const availableGarageServices = React.useMemo(() => {
-    if (!selectedGarage) return [];
-    const pricing = selectedGarage.pricing;
-    const list: any[] = [];
-
-    // 1. MOT Test
-    list.push({
-      _id: 'svc_mot_class4',
-      id: 'svc_mot_class4',
-      name: 'MOT Test (Class 4)',
-      category: 'MOT',
-      duration: 45,
-      price: Number(pricing?.mot?.standalonePrice || pricing?.mot?.class4Standalone || 45),
-    });
-
-    // 2. Full Service
-    list.push({
-      _id: 'svc_full_service',
-      id: 'svc_full_service',
-      name: 'Full Service',
-      category: 'Servicing',
-      duration: 180,
-      price: 120,
-    });
-
-    // 3. Interim Service
-    list.push({
-      _id: 'svc_interim_service',
-      id: 'svc_interim_service',
-      name: 'Interim Service',
-      category: 'Servicing',
-      duration: 90,
-      price: 80,
-    });
-
-    // 4. Major Service
-    list.push({
-      _id: 'svc_major_service',
-      id: 'svc_major_service',
-      name: 'Major Service',
-      category: 'Servicing',
-      duration: 240,
-      price: 170,
-    });
-
-    // 5. Oil & Filter Change
-    list.push({
-      _id: 'svc_oil_filter',
-      id: 'svc_oil_filter',
-      name: 'Oil & Filter Change',
-      category: 'Servicing',
-      duration: 45,
-      price: 45,
-    });
-
-    // 6. Custom Workshop Add-on Products from pricing.customProducts
-    if (Array.isArray(pricing?.customProducts) && pricing.customProducts.length > 0) {
-      pricing.customProducts.forEach((cp: any, idx: number) => {
-        if (!cp || !cp.name) return;
-        list.push({
-          _id: cp._id || cp.id || `cp_${idx}`,
-          id: cp.id || cp._id || `cp_${idx}`,
-          name: cp.name,
-          category: 'Workshop Add-on',
-          duration: Number(cp.duration) || 60,
-          description: cp.description || '',
-          price: Number(cp.price) || 0,
-        });
-      });
-    }
-
-    return list;
+    return buildGarageServicesFromApi(selectedGarage);
   }, [selectedGarage]);
 
   // Fetch garages list
@@ -950,6 +849,7 @@ export default function BookingScreen({ route, navigation }: any) {
           mobilityOption: selectedMobilityOption,
           deliveryFee,
           engineBracket: vehicleCcBracket,
+          engineCapacity: selectedVehicleCc,
           status: isAdmin ? 'Approved' : 'Pending',
           date: selectedDate,
         });
@@ -1878,7 +1778,7 @@ export default function BookingScreen({ route, navigation }: any) {
                 Delivery & Mobility Option
               </Text>
             </View>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
               <TouchableOpacity
                 style={{
                   paddingHorizontal: 12,
@@ -1894,24 +1794,6 @@ export default function BookingScreen({ route, navigation }: any) {
                   Customer Drop-off (Free)
                 </Text>
               </TouchableOpacity>
-
-              {selectedGarage?.pricing?.delivery?.collectAndDeliver?.enabled ? (
-                <TouchableOpacity
-                  style={{
-                    paddingHorizontal: 12,
-                    paddingVertical: 8,
-                    borderRadius: 8,
-                    borderWidth: 1,
-                    backgroundColor: selectedMobilityOption === 'collectAndDeliver' ? theme.colors.primary + '18' : theme.colors.card,
-                    borderColor: selectedMobilityOption === 'collectAndDeliver' ? theme.colors.primary : theme.colors.border,
-                  }}
-                  onPress={() => setSelectedMobilityOption('collectAndDeliver')}
-                >
-                  <Text style={{ fontFamily: fonts.bold, fontSize: 11.5, color: selectedMobilityOption === 'collectAndDeliver' ? theme.colors.primary : theme.colors.placeholder }}>
-                    Collect & Deliver (+£{Number(selectedGarage.pricing.delivery.collectAndDeliver.price ?? 15)})
-                  </Text>
-                </TouchableOpacity>
-              ) : null}
 
               {selectedGarage?.pricing?.delivery?.courtesyCar?.enabled ? (
                 <TouchableOpacity
@@ -1931,6 +1813,48 @@ export default function BookingScreen({ route, navigation }: any) {
                 </TouchableOpacity>
               ) : null}
             </View>
+
+            {selectedGarage?.pricing?.delivery?.collectAndDeliver?.enabled ? (
+              <View
+                style={{
+                  position: 'relative',
+                  borderRadius: 10,
+                  borderWidth: 1,
+                  borderColor: theme.colors.border,
+                  overflow: 'hidden',
+                  padding: 10,
+                  backgroundColor: theme.colors.card,
+                }}
+              >
+                <View pointerEvents="none" style={{ opacity: 0.16 }}>
+                  <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: theme.colors.text }}>
+                    Collection & Delivery (+£{Number(selectedGarage.pricing.delivery.collectAndDeliver.price ?? 15)})
+                  </Text>
+                  <Text style={{ fontFamily: fonts.regular, fontSize: 11, color: theme.colors.placeholder }}>
+                    Garage collects and returns vehicle from your address.
+                  </Text>
+                </View>
+                <View
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    backgroundColor: isDarkMode ? 'rgba(15, 23, 42, 0.78)' : 'rgba(248, 250, 252, 0.84)',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexDirection: 'row',
+                    gap: 6,
+                  }}
+                >
+                  <MaterialCommunityIcons name="clock-outline" size={14} color={theme.colors.primary} />
+                  <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: theme.colors.text }}>
+                    Collection & Delivery: This feature coming soon
+                  </Text>
+                </View>
+              </View>
+            ) : null}
           </View>
         ) : null}
 

@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useAppTheme } from '../context/ThemeContext';
-import { useAppValues, BASE_URL, resolveEngineBracket, CC_BRACKET_NAMES } from '../context/DataContext';
+import { useAppValues, BASE_URL, resolveEngineBracket, CC_BRACKET_NAMES, resolveGarageServicePrice, buildGarageServicesFromApi } from '../context/DataContext';
 import { useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -524,46 +524,26 @@ export default function GarageListScreen({ route, navigation }: any) {
       ? activeServiceFilters
       : filterTarget ? [filterTarget] : [];
 
-    const matchingServices = hasServiceFilter && Array.isArray(item.services)
-      ? effectiveFilters.map((fk) => item.services.find((s: any) => isServiceMatch(s, fk))).filter(Boolean)
+    const garageOfferings = buildGarageServicesFromApi(item);
+    const rawServices = Array.isArray(item.services) ? item.services : [];
+    const matchingServices = hasServiceFilter
+      ? effectiveFilters
+          .map((fk) => garageOfferings.find((s: any) => isServiceMatch(s, fk)) || rawServices.find((s: any) => isServiceMatch(s, fk)))
+          .filter(Boolean)
       : [];
 
     const activeVeh = route?.params?.selectedVehicle || route?.params?.vehicle;
     const vehCc = activeVeh?.engineCapacity ? Number(activeVeh.engineCapacity) : undefined;
-    const vehBracket = vehCc ? resolveEngineBracket(vehCc) : '1501-2000cc';
+    const vehBracket = resolveEngineBracket(vehCc);
 
-    const totalPriceNum = matchingServices.reduce((sum: number, s: any) => sum + (Number(s.price) || 0), 0);
-    let finalDisplayPriceNum = totalPriceNum;
-    if (item.pricing && hasServiceFilter) {
-      const primaryFilterLower = (effectiveFilters[0] || '').toLowerCase();
-      let tierObj: any = null;
-      if (Array.isArray(item.pricing.servicing)) {
-        tierObj = item.pricing.servicing.find((s: any) => s.bracket === vehBracket);
-      } else if (item.pricing.servicing && typeof item.pricing.servicing === 'object') {
-        tierObj = item.pricing.servicing[vehBracket] || item.pricing.servicing['1501-2000cc'];
-      } else if (item.pricing.servicingTiers) {
-        tierObj = item.pricing.servicingTiers[vehBracket] || item.pricing.servicingTiers['1501_to_2000'];
-      }
-
-      if (tierObj) {
-        if (primaryFilterLower.includes('full')) {
-          finalDisplayPriceNum = Number(tierObj.full) || finalDisplayPriceNum;
-        } else if (primaryFilterLower.includes('interim')) {
-          finalDisplayPriceNum = Number(tierObj.interim) || finalDisplayPriceNum;
-        } else if (primaryFilterLower.includes('major')) {
-          finalDisplayPriceNum = Number(tierObj.major) || finalDisplayPriceNum;
-        } else if (primaryFilterLower.includes('oil')) {
-          finalDisplayPriceNum = Number(tierObj.oilChange ?? tierObj.oilFilter) || finalDisplayPriceNum;
-        }
-      }
-      if (primaryFilterLower.includes('mot') && (item.pricing.mot?.standalonePrice || item.pricing.mot?.class4Standalone)) {
-        finalDisplayPriceNum = Number(item.pricing.mot.standalonePrice || item.pricing.mot.class4Standalone);
-      }
-    }
+    const matchingPrices = matchingServices.map((ms: any) =>
+      resolveGarageServicePrice(ms, item.pricing, vehBracket, matchingServices)
+    );
+    const finalDisplayPriceNum = matchingPrices.reduce((sum: number, p: number) => sum + (Number(p) || 0), 0);
 
     const displayPrice = finalDisplayPriceNum > 0
       ? finalDisplayPriceNum.toFixed(0)
-      : (matchingServices[0]?.price ? Number(matchingServices[0].price).toFixed(0) : '45');
+      : (matchingPrices[0] > 0 ? matchingPrices[0].toFixed(0) : '0');
 
     const comboSaving = (item.pricing?.mot?.standalonePrice && item.pricing?.mot?.comboWithFullMajor)
       ? Number((item.pricing.mot.standalonePrice - item.pricing.mot.comboWithFullMajor).toFixed(0))
@@ -658,14 +638,14 @@ export default function GarageListScreen({ route, navigation }: any) {
               {matchingServices.length > 1 ? (
                 <View style={{ alignItems: 'flex-end', marginTop: 2, marginBottom: 4 }}>
                   {matchingServices.map((ms: any, sIdx: number) => {
-                    const p = Number(ms.price || 0);
+                    const p = Number(matchingPrices[sIdx] ?? resolveGarageServicePrice(ms, item.pricing, vehBracket, matchingServices));
                     return (
                       <Text
                         key={ms.name || sIdx}
                         style={{ fontFamily: fonts.semiBold, fontSize: 10, color: theme.colors.placeholder, textAlign: 'right' }}
                         numberOfLines={1}
                       >
-                        {ms.name}: £{p >= 0 ? p.toFixed(0) : '45'}
+                        {ms.name}: £{p >= 0 ? p.toFixed(0) : '0'}
                       </Text>
                     );
                   })}

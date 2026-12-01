@@ -105,6 +105,161 @@ export const CC_BRACKET_NAMES: Record<string, string> = {
   '3501_plus': '3501cc+',
 };
 
+const CLIENT_TO_DB_BRACKET: Record<string, string> = {
+  up_to_1200: 'bracket_0_1200',
+  '1201_to_1500': 'bracket_1201_1500',
+  '1501_to_2000': 'bracket_1501_2000',
+  '2001_to_2400': 'bracket_2001_2400',
+  '2401_to_3500': 'bracket_2401_3500',
+  '3501_plus': 'bracket_3501_plus',
+};
+
+export function getRoutineServiceKey(serviceName: string = ''): 'interim' | 'full' | 'major' | 'oilChange' | null {
+  const n = serviceName.trim().toLowerCase();
+  if (n.includes('interim')) return 'interim';
+  if (n.includes('major')) return 'major';
+  if (n.includes('full')) return 'full';
+  if (n.includes('oil')) return 'oilChange';
+  return null;
+}
+
+/**
+ * Resolves the effective GBP price for any garage service given the customer's vehicle CC (or bracket)
+ * and the currently selected services (for MOT combo discounts).
+ */
+export function resolveGarageServicePrice(
+  service: any,
+  garagePricing: any,
+  engineCapacityOrBracket?: number | string | null,
+  selectedServices: any[] = []
+): number {
+  if (!service) return 0;
+
+  const clientBracket =
+    engineCapacityOrBracket && CLIENT_TO_DB_BRACKET[String(engineCapacityOrBracket)]
+      ? (String(engineCapacityOrBracket) as keyof typeof CLIENT_TO_DB_BRACKET)
+      : resolveEngineBracket(engineCapacityOrBracket);
+  const dbBracket = CLIENT_TO_DB_BRACKET[clientBracket] || 'bracket_1501_2000';
+
+  const sName = (service.name || '').toLowerCase();
+  const sCat = (service.category || '').toLowerCase();
+
+  // 1. MOT Standalone vs Combo Discount
+  if (sCat === 'mot' || /\bmot\b/i.test(sName)) {
+    if (garagePricing?.mot) {
+      const standalone = Number(garagePricing.mot.standalonePrice ?? garagePricing.mot.class4Standalone ?? service.price ?? 0);
+      const hasFullOrMajor = selectedServices.some((s) => {
+        const k = getRoutineServiceKey(s?.name);
+        return k === 'full' || k === 'major';
+      });
+      const hasInterim = selectedServices.some((s) => getRoutineServiceKey(s?.name) === 'interim');
+
+      if (hasFullOrMajor) {
+        const combo = garagePricing.mot.comboWithFullMajor ?? garagePricing.mot.comboPriceWithService;
+        if (combo !== undefined) return Number(combo);
+      }
+      if (hasInterim && garagePricing.mot.comboWithInterim !== undefined) {
+        return Number(garagePricing.mot.comboWithInterim);
+      }
+      if (!isNaN(standalone) && standalone >= 0) return standalone;
+    }
+  }
+
+  // 2. Per-service CC Pricing Matrix (for Super Admin catalog services like Engine Cleaning & approved Custom services)
+  if (service.ccPricing?.enabled) {
+    const ccVal = service.ccPricing[clientBracket] ?? service.ccPricing[dbBracket];
+    if (ccVal !== undefined && ccVal !== null && !isNaN(Number(ccVal))) {
+      return Number(ccVal);
+    }
+  }
+
+  // 3. Routine Servicing 6-tier CC Matrix
+  const routineKey = getRoutineServiceKey(service.name);
+  if (routineKey && garagePricing) {
+    let tierObj: any = null;
+    if (garagePricing.servicingTiers && typeof garagePricing.servicingTiers === 'object') {
+      tierObj = garagePricing.servicingTiers[clientBracket] || garagePricing.servicingTiers['1501_to_2000'];
+    }
+    if (!tierObj && garagePricing.servicing) {
+      if (Array.isArray(garagePricing.servicing)) {
+        tierObj = garagePricing.servicing.find((s: any) => s.bracket === clientBracket || s.bracket === dbBracket);
+      } else if (typeof garagePricing.servicing === 'object') {
+        tierObj = garagePricing.servicing[dbBracket] || garagePricing.servicing[clientBracket] || garagePricing.servicing.bracket_1501_2000;
+      }
+    }
+    if (tierObj) {
+      if (routineKey === 'oilChange' && (tierObj.oilChange !== undefined || tierObj.oilFilter !== undefined)) {
+        return Number(tierObj.oilChange ?? tierObj.oilFilter);
+      }
+      if (tierObj[routineKey] !== undefined) {
+        return Number(tierObj[routineKey]);
+      }
+    }
+  }
+
+  return Number(service.price) || 0;
+}
+
+/**
+ * Builds the active, approved list of services offered by a garage directly from API data
+ * (garage.services + explicitly enabled routine pricing). Strictly excludes unapproved custom services.
+ */
+export function buildGarageServicesFromApi(garage: any): any[] {
+  if (!garage) return [];
+  const rawServices = Array.isArray(garage.services) ? garage.services : [];
+  const activeApproved = rawServices
+    .filter((s: any) => s && s.isActive !== false && (!s.isCustom || s.status === 'Approved'))
+    .map((s: any, idx: number) => ({
+      ...s,
+      _id: s._id || s.id || `g_svc_${idx}`,
+      id: s.id || s._id || `g_svc_${idx}`,
+      name: s.name,
+      category: s.isCustom ? (s.category && s.category !== 'Others' ? s.category : 'Custom') : (s.category || 'Servicing'),
+      duration: Number(s.duration) || 45,
+      price: Number(s.price) || 0,
+      description: s.description || '',
+    }));
+
+  if (activeApproved.length > 0) {
+    return activeApproved;
+  }
+
+  // Only synthesize routine items if the garage explicitly configured CC pricing and has no garage.services array yet
+  const gp = garage.pricing;
+  if (!gp || !gp.isConfigured) {
+    return [];
+  }
+
+  const list: any[] = [];
+  if (gp.mot?.enabled !== false && (gp.mot?.standalonePrice !== undefined || gp.mot?.class4Standalone !== undefined)) {
+    list.push({
+      _id: 'svc_mot_class4',
+      id: 'svc_mot_class4',
+      name: 'MOT Test (Class 4)',
+      category: 'MOT',
+      duration: 45,
+      description: 'Official DVSA Class 4 MOT inspection.',
+      price: Number(gp.mot.standalonePrice ?? gp.mot.class4Standalone ?? 54.85),
+    });
+  }
+  const stdTier = gp.servicingTiers?.['1501_to_2000'] || gp.servicing?.bracket_1501_2000;
+  if (stdTier) {
+    if (stdTier.full) {
+      list.push({ _id: 'svc_full', id: 'svc_full', name: 'Full Service', category: 'Servicing', duration: 180, popular: true, price: Number(stdTier.full), description: 'Comprehensive annual full service.' });
+    }
+    if (stdTier.interim) {
+      list.push({ _id: 'svc_interim', id: 'svc_interim', name: 'Interim Service', category: 'Servicing', duration: 90, price: Number(stdTier.interim), description: 'Essential 6-month interim service.' });
+    }
+    if (stdTier.major) {
+      list.push({ _id: 'svc_major', id: 'svc_major', name: 'Major Service', category: 'Servicing', duration: 240, price: Number(stdTier.major), description: 'Master 24-month major service.' });
+    }
+    if (stdTier.oilChange) {
+      list.push({ _id: 'svc_oil', id: 'svc_oil', name: 'Oil & Filter Change', category: 'Servicing', duration: 45, price: Number(stdTier.oilChange), description: 'Engine oil & filter renewal.' });
+    }
+  }
+  return list;
+}
+
 export interface AlertNotification {
   id: string;
   _id?: string;
@@ -152,6 +307,7 @@ export interface AlertNotification {
   mobilityOption?: 'dropOff' | 'collectAndDeliver' | 'courtesyCar';
   deliveryFee?: number;
   engineBracket?: string;
+  engineCapacity?: number;
   invoiceTotal?: number;
   cancelledBy?: string;
   cancelledAt?: string;
@@ -236,6 +392,8 @@ export interface DynamicService {
   description?: string;
   isActive?: boolean;
   isFromGarage?: boolean;
+  isCustom?: boolean;
+  status?: string;
 }
 
 export interface ServiceCategory {
@@ -345,10 +503,8 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       if (res.ok) {
         const data = await res.json();
         const list = Array.isArray(data.categories) ? data.categories : [];
-        if (list.length > 0) {
-          setServiceCategories(list);
-          return list;
-        }
+        setServiceCategories(list);
+        return list;
       }
     } catch (e) {
       console.log('[DATA CONTEXT] Error fetching service categories:', e);
@@ -362,29 +518,29 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       if (res.ok) {
         const data = await res.json();
         const list = Array.isArray(data) ? data : (data.services || []);
-        if (list.length > 0) {
-          const mapped: DynamicService[] = list.map((s: any) => ({
-            id: (s._id || s.id || s.name).toString(),
-            _id: s._id,
-            name: s.name || s.title,
-            title: s.title || s.name,
-            category: s.category || 'Servicing',
-            price: s.price !== undefined ? Number(s.price) : 45,
-            minPrice: s.minPrice !== undefined ? Number(s.minPrice) : (s.price !== undefined ? Number(s.price) : 45),
-            maxPrice: s.maxPrice !== undefined ? Number(s.maxPrice) : undefined,
-            garageCount: s.garageCount !== undefined ? Number(s.garageCount) : undefined,
-            duration: s.duration || 45,
-            icon: s.icon || 'wrench',
-            iconBg: s.iconBg || '#1677FF15',
-            iconColor: s.iconColor || '#1677FF',
-            searchQuery: s.searchQuery || s.title || s.name,
-            description: s.description || '',
-            isActive: s.isActive !== false,
-            isFromGarage: s.isFromGarage,
-          }));
-          setServices(mapped);
-          return mapped;
-        }
+        const mapped: DynamicService[] = list.map((s: any) => ({
+          id: (s._id || s.id || s.name).toString(),
+          _id: s._id,
+          name: s.name || s.title,
+          title: s.title || s.name,
+          category: s.isCustom ? (s.category && s.category !== 'Others' ? s.category : 'Custom') : (s.category || 'Servicing'),
+          price: s.price !== undefined ? Number(s.price) : 45,
+          minPrice: s.minPrice !== undefined ? Number(s.minPrice) : (s.price !== undefined ? Number(s.price) : 45),
+          maxPrice: s.maxPrice !== undefined ? Number(s.maxPrice) : undefined,
+          garageCount: s.garageCount !== undefined ? Number(s.garageCount) : undefined,
+          duration: s.duration || 45,
+          icon: s.icon || 'wrench',
+          iconBg: s.iconBg || '#1677FF15',
+          iconColor: s.iconColor || '#1677FF',
+          searchQuery: s.searchQuery || s.title || s.name,
+          description: s.description || '',
+          isActive: s.isActive !== false,
+          isFromGarage: s.isFromGarage,
+          isCustom: Boolean(s.isCustom),
+          status: s.status,
+        }));
+        setServices(mapped);
+        return mapped;
       }
     } catch (e) {
       console.log('[DATA CONTEXT] Error fetching dynamic services:', e);
