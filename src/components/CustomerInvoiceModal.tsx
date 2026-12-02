@@ -135,7 +135,7 @@ export default function CustomerInvoiceModal({ visible, booking, onClose }: Prop
     ? `Discount (${invoice.discountValue}% OFF):`
     : 'Discount:';
   const grandTotal = Number(invoice?.grandTotal ?? (subtotal + vatAmount - discountAmount));
-  const paymentStatus = invoice?.paymentStatus || (booking?.status === 'Completed' ? 'Paid' : 'Pending');
+  const paymentStatus = invoice?.paymentStatus || booking?.paymentStatus || 'Pending';
   const isPaid = paymentStatus === 'Paid';
   const invoiceNumber = invoice?.invoiceNumber || booking?.invoiceNumber || '';
   const notes = invoice?.notes || booking?.serviceNotes || booking?.notes || '';

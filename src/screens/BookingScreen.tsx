@@ -220,19 +220,6 @@ export default function BookingScreen({ route, navigation }: any) {
     return 0;
   }, [selectedGarage?.pricing, selectedMobilityOption]);
 
-  const motComboSaving = React.useMemo(() => {
-    const hasFullOrMajor = selectedServices.some(s => {
-      const n = (s?.name || '').toLowerCase();
-      return n.includes('full') || n.includes('major');
-    });
-    if (hasMot && hasFullOrMajor && selectedGarage?.pricing?.mot) {
-      const standalone = Number(selectedGarage.pricing.mot.class4Standalone || selectedGarage.pricing.mot.standalonePrice || 54.85);
-      const combo = Number(selectedGarage.pricing.mot.comboWithFullMajor || 34.85);
-      return Math.max(0, standalone - combo);
-    }
-    return 0;
-  }, [selectedServices, hasMot, selectedGarage?.pricing]);
-
   const totalFinalPrice = React.useMemo(() => {
     return totalServicePrice + deliveryFee;
   }, [totalServicePrice, deliveryFee]);
@@ -1892,14 +1879,6 @@ export default function BookingScreen({ route, navigation }: any) {
                   : 'Customer Drop-off (Free)'}
               </Text>
             </View>
-            {motComboSaving > 0 ? (
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Text style={{ fontSize: 12, color: '#10B981', fontFamily: fonts.bold }}>MOT Bundle Savings:</Text>
-                <Text style={{ fontSize: 12, color: '#10B981', fontFamily: fonts.bold }}>
-                  -£{motComboSaving.toFixed(2)}
-                </Text>
-              </View>
-            ) : null}
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
               <Text style={{ fontSize: 12, color: theme.colors.placeholder, fontFamily: fonts.medium }}>
                 {hasMot ? 'MOT Slot:' : 'Workshop Intake:'}

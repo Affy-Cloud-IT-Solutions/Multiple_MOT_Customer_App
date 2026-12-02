@@ -144,23 +144,10 @@ export function resolveGarageServicePrice(
   const sName = (service.name || '').toLowerCase();
   const sCat = (service.category || '').toLowerCase();
 
-  // 1. MOT Standalone vs Combo Discount
+  // 1. MOT Standalone Rate
   if (sCat === 'mot' || /\bmot\b/i.test(sName)) {
     if (garagePricing?.mot) {
       const standalone = Number(garagePricing.mot.standalonePrice ?? garagePricing.mot.class4Standalone ?? service.price ?? 0);
-      const hasFullOrMajor = selectedServices.some((s) => {
-        const k = getRoutineServiceKey(s?.name);
-        return k === 'full' || k === 'major';
-      });
-      const hasInterim = selectedServices.some((s) => getRoutineServiceKey(s?.name) === 'interim');
-
-      if (hasFullOrMajor) {
-        const combo = garagePricing.mot.comboWithFullMajor ?? garagePricing.mot.comboPriceWithService;
-        if (combo !== undefined) return Number(combo);
-      }
-      if (hasInterim && garagePricing.mot.comboWithInterim !== undefined) {
-        return Number(garagePricing.mot.comboWithInterim);
-      }
       if (!isNaN(standalone) && standalone >= 0) return standalone;
     }
   }
@@ -309,6 +296,8 @@ export interface AlertNotification {
   engineBracket?: string;
   engineCapacity?: number;
   invoiceTotal?: number;
+  paymentStatus?: 'Pending' | 'Paid' | 'Partially Paid';
+  paidAt?: string | null;
   cancelledBy?: string;
   cancelledAt?: string;
 }

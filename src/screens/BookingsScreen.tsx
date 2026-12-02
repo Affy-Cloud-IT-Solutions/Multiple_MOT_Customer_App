@@ -1015,7 +1015,7 @@ export default function BookingsScreen({ navigation }: any) {
                   </View>
                 )}
 
-                {/* 4.5 Itemized Invoice Action Button */}
+                {/* 4.5 Itemized Invoice Action Button & Payment Status */}
                 {(statusCfg.isCompleted || statusCfg.isInProgress || item.hasInvoice || item.invoiceId) && (
                   <View style={[styles.invoiceBtnRow, { borderTopColor: theme.colors.border + '40' }]}>
                     <TouchableOpacity
@@ -1023,21 +1023,45 @@ export default function BookingsScreen({ navigation }: any) {
                       style={[styles.viewInvoiceCardBtn, { backgroundColor: '#10B98115', borderColor: '#10B981' }]}
                       activeOpacity={0.7}
                     >
-                      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
                         <MaterialCommunityIcons name="receipt" size={15} color="#10B981" style={{ marginRight: 6 }} />
-                        <Text style={[styles.viewInvoiceBtnText, { color: '#10B981' }]}>
-                          View Invoice & Parts Breakdown
+                        <Text style={[styles.viewInvoiceBtnText, { color: '#10B981' }]} numberOfLines={1}>
+                          View Invoice
                         </Text>
                       </View>
-                      {item.invoiceTotal ? (
-                        <View style={styles.invoiceTotalBadge}>
-                          <Text style={styles.invoiceTotalBadgeText}>
-                            £{Number(item.invoiceTotal).toFixed(2)}
-                          </Text>
-                        </View>
-                      ) : (
-                        <MaterialCommunityIcons name="chevron-right" size={16} color="#10B981" />
-                      )}
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        {(item.hasInvoice || item.invoiceId || item.invoiceTotal) && (
+                          <View
+                            style={{
+                              paddingHorizontal: 6,
+                              paddingVertical: 2,
+                              borderRadius: 5,
+                              backgroundColor: item.paymentStatus === 'Paid' ? '#ECFDF5' : '#FFFBEB',
+                              borderWidth: 1,
+                              borderColor: item.paymentStatus === 'Paid' ? '#10B981' : '#F59E0B',
+                            }}
+                          >
+                            <Text
+                              style={{
+                                fontSize: 10,
+                                fontFamily: fonts.bold,
+                                color: item.paymentStatus === 'Paid' ? '#047857' : '#B45309',
+                              }}
+                            >
+                              {item.paymentStatus === 'Paid' ? 'PAID ✓' : 'PAYMENT DUE'}
+                            </Text>
+                          </View>
+                        )}
+                        {item.invoiceTotal ? (
+                          <View style={styles.invoiceTotalBadge}>
+                            <Text style={styles.invoiceTotalBadgeText}>
+                              £{Number(item.invoiceTotal).toFixed(2)}
+                            </Text>
+                          </View>
+                        ) : (
+                          <MaterialCommunityIcons name="chevron-right" size={16} color="#10B981" />
+                        )}
+                      </View>
                     </TouchableOpacity>
                   </View>
                 )}
@@ -1487,21 +1511,61 @@ export default function BookingsScreen({ navigation }: any) {
                           </View>
                         )}
 
-                        {/* View Invoice in BottomSheet */}
+                        {/* View Invoice & Payment Status in BottomSheet */}
                         {(statusCfg.isCompleted || statusCfg.isInProgress || item.hasInvoice || item.invoiceId) && (
-                          <TouchableOpacity
-                            onPress={() => {
-                              setSelectedBookingForDetails(null);
-                              openInvoiceModal(item);
-                            }}
-                            style={[styles.sheetViewInvoiceBtn, { backgroundColor: '#10B981' }]}
-                            activeOpacity={0.8}
-                          >
-                            <MaterialCommunityIcons name="receipt" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
-                            <Text style={styles.sheetViewInvoiceBtnText}>
-                              View Invoice
-                            </Text>
-                          </TouchableOpacity>
+                          <View style={{ marginTop: 8, gap: 8 }}>
+                            {(item.hasInvoice || item.invoiceId || item.invoiceTotal) && (
+                              <View
+                                style={{
+                                  flexDirection: 'row',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  paddingHorizontal: 12,
+                                  paddingVertical: 8,
+                                  borderRadius: 8,
+                                  borderWidth: 1,
+                                  backgroundColor: item.paymentStatus === 'Paid' ? '#ECFDF5' : '#FFFBEB',
+                                  borderColor: item.paymentStatus === 'Paid' ? '#10B981' : '#F59E0B',
+                                }}
+                              >
+                                <Text
+                                  style={{
+                                    fontSize: 12,
+                                    fontFamily: fonts.bold,
+                                    color: item.paymentStatus === 'Paid' ? '#047857' : '#B45309',
+                                  }}
+                                >
+                                  {item.paymentStatus === 'Paid'
+                                    ? '✓ Payment Confirmed (Paid at Garage)'
+                                    : '⏳ Payment Due on Collection'}
+                                </Text>
+                                {item.invoiceTotal ? (
+                                  <Text
+                                    style={{
+                                      fontSize: 12,
+                                      fontFamily: fonts.bold,
+                                      color: item.paymentStatus === 'Paid' ? '#047857' : '#B45309',
+                                    }}
+                                  >
+                                    £{Number(item.invoiceTotal).toFixed(2)}
+                                  </Text>
+                                ) : null}
+                              </View>
+                            )}
+                            <TouchableOpacity
+                              onPress={() => {
+                                setSelectedBookingForDetails(null);
+                                openInvoiceModal(item);
+                              }}
+                              style={[styles.sheetViewInvoiceBtn, { backgroundColor: '#10B981', marginTop: 0 }]}
+                              activeOpacity={0.8}
+                            >
+                              <MaterialCommunityIcons name="receipt" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
+                              <Text style={styles.sheetViewInvoiceBtnText}>
+                                View Invoice
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
                         )}
 
                         {/* Action buttons inside bottomsheet */}

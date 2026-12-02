@@ -545,10 +545,6 @@ export default function GarageListScreen({ route, navigation }: any) {
       ? finalDisplayPriceNum.toFixed(0)
       : (matchingPrices[0] > 0 ? matchingPrices[0].toFixed(0) : '0');
 
-    const comboSaving = (item.pricing?.mot?.standalonePrice && item.pricing?.mot?.comboWithFullMajor)
-      ? Number((item.pricing.mot.standalonePrice - item.pricing.mot.comboWithFullMajor).toFixed(0))
-      : 20;
-
     const serviceDisplayName = matchingServices.length === 1
       ? matchingServices[0].name
       : matchingServices.length > 1
@@ -607,16 +603,8 @@ export default function GarageListScreen({ route, navigation }: any) {
               </View>
             ) : null}
 
-            {/* BookMyGarage Badges: MOT Combo Savings & Delivery */}
+            {/* Delivery / Mobility Badge */}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
-              {item.pricing?.mot?.comboWithFullMajor ? (
-                <View style={{ backgroundColor: '#FEF3C7', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, flexDirection: 'row', alignItems: 'center' }}>
-                  <MaterialCommunityIcons name="star-shooting" size={10} color="#D97706" style={{ marginRight: 2 }} />
-                  <Text style={{ fontSize: 9.5, fontFamily: fonts.bold, color: '#92400E' }}>
-                    MOT Combo Save £{comboSaving > 0 ? comboSaving : '20'}
-                  </Text>
-                </View>
-              ) : null}
               {item.pricing?.delivery?.collectAndDeliver?.enabled ? (
                 <View style={{ backgroundColor: theme.colors.primary + '12', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, flexDirection: 'row', alignItems: 'center' }}>
                   <MaterialCommunityIcons name="car-pickup" size={10} color={theme.colors.primary} style={{ marginRight: 2 }} />

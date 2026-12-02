@@ -209,16 +209,6 @@ export default function GarageDetailScreen({ route, navigation }: any) {
     return servicesSum + deliveryFee;
   }, [selectedServices, getServiceEffectivePrice, deliveryFee]);
 
-  const totalSavings = useMemo(() => {
-    const isMotSelected = selectedServices.some(s => (s?.category || '').toLowerCase().includes('mot') || (s?.name || '').toLowerCase().includes('mot'));
-    if (isMotSelected && hasFullOrMajorSelected && garage?.pricing?.mot) {
-      const standalone = Number(garage.pricing.mot.class4Standalone || 54.85);
-      const combo = Number(garage.pricing.mot.comboWithFullMajor || 34.85);
-      return Math.max(0, standalone - combo);
-    }
-    return 0;
-  }, [selectedServices, hasFullOrMajorSelected, garage?.pricing]);
-
   const totalSelectedDuration = useMemo(() => {
     return selectedServices.reduce((sum, s) => sum + (Number(s?.duration) || 45), 0);
   }, [selectedServices]);
@@ -269,21 +259,6 @@ export default function GarageDetailScreen({ route, navigation }: any) {
     setSelectedServices(prev => prev.filter(s => !((targetId && (s._id === targetId || s.id === targetId)) || (s.name && s.name.trim().toLowerCase() === targetName))));
   }, []);
 
-  const handleAddMotCombo = useCallback(() => {
-    const candidateMot = (garage?.services || []).find((s: any) =>
-      (s?.category || '').toLowerCase().includes('mot') || (s?.name || '').toLowerCase().includes('mot')
-    ) || {
-      name: 'MOT Test (Class 4)',
-      category: 'MOT',
-      duration: 45,
-    };
-    const comboPrice = Number(garage?.pricing?.mot?.comboWithFullMajor || 34.85);
-
-    setSelectedServices(prev => {
-      const filtered = prev.filter((s: any) => !((s?.category || '').toLowerCase().includes('mot') || (s?.name || '').toLowerCase().includes('mot')));
-      return [...filtered, { ...candidateMot, price: comboPrice }];
-    });
-  }, [garage?.services, garage?.pricing]);
   const [isInfoModalVisible, setIsInfoModalVisible] = useState(false);
   const [isGalleryModalVisible, setIsGalleryModalVisible] = useState(false);
   const [selectedGalleryIndex, setSelectedGalleryIndex] = useState(0);
@@ -1727,8 +1702,6 @@ export default function GarageDetailScreen({ route, navigation }: any) {
                         const effectivePrice = getServiceEffectivePrice(service);
                         const routineKey = getRoutineServiceKey(service.name);
                         const isRoutine = Boolean(routineKey);
-                        const isMotService = (service.category || '').toLowerCase().includes('mot') || (service.name || '').toLowerCase().includes('mot');
-                        const isComboApplied = isMotService && hasFullOrMajorSelected;
 
                         return (
                           <View>
@@ -1736,13 +1709,8 @@ export default function GarageDetailScreen({ route, navigation }: any) {
                               <Text style={{ fontSize: 9.5, color: theme.colors.placeholder, fontFamily: fonts.bold, textTransform: 'uppercase' }}>
                                 {isRoutine
                                   ? `${CC_BRACKET_NAMES[activeCcBracket] || 'Standard'} Rate`
-                                  : (isComboApplied ? 'MOT Combo Rate' : 'Standard Rate')}
+                                  : 'Standard Rate'}
                               </Text>
-                              {isComboApplied && (
-                                <View style={{ backgroundColor: '#10B9811A', paddingHorizontal: 4, paddingVertical: 1, borderRadius: 3, marginLeft: 4 }}>
-                                  <Text style={{ color: '#10B981', fontSize: 8.5, fontFamily: fonts.bold }}>-£20 SAVING</Text>
-                                </View>
-                              )}
                             </View>
                             <Text style={[styles.servicePriceText, { color: theme.colors.text }]}>
                               £{effectivePrice.toFixed(2)}
@@ -1826,30 +1794,6 @@ export default function GarageDetailScreen({ route, navigation }: any) {
       {/* Floating Bottom Bar when services are selected - Large amount display & Selected Services Breakdown */}
       {selectedServices.length > 0 && !isBookingModalVisible && (
         <View style={[styles.floatingBottomBar, { backgroundColor: theme.colors.card, borderTopColor: theme.colors.border }]}>
-          {/* 0. High-Converting MOT Combo Upsell Banner */}
-          {hasFullOrMajorSelected && !hasMot && (
-            <View style={[styles.motComboBanner, { backgroundColor: isDarkMode ? '#1E293B' : '#FFFBEB', borderColor: '#F59E0B' }]}>
-              <View style={{ flex: 1, marginRight: 8 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                  <MaterialCommunityIcons name="star-shooting" size={14} color="#D97706" style={{ marginRight: 4 }} />
-                  <Text style={{ fontSize: 11.5, fontFamily: fonts.bold, color: isDarkMode ? '#FCD34D' : '#92400E' }}>
-                    Add MOT for £{Number(garage?.pricing?.mot?.comboWithFullMajor || 34.85).toFixed(2)}
-                  </Text>
-                </View>
-                <Text style={{ fontSize: 10, fontFamily: fonts.regular, color: isDarkMode ? '#E2E8F0' : '#78350F' }}>
-                  Save £20.00 when bundled with your service!
-                </Text>
-              </View>
-              <TouchableOpacity
-                style={{ backgroundColor: '#D97706', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6 }}
-                onPress={handleAddMotCombo}
-                activeOpacity={0.8}
-              >
-                <Text style={{ color: '#FFFFFF', fontSize: 11, fontFamily: fonts.bold }}>+ Add MOT</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-
           {/* 0.5. Mobility & Delivery Selector */}
           {(garage?.pricing?.delivery?.collectAndDeliver?.enabled || garage?.pricing?.delivery?.courtesyCar?.enabled) && (
             <View style={styles.mobilitySelectorRow}>
@@ -1971,11 +1915,6 @@ export default function GarageDetailScreen({ route, navigation }: any) {
                   {totalSelectedPrice.toFixed(2)}
                 </Text>
               </View>
-              {totalSavings > 0 && (
-                <Text style={{ fontSize: 10, fontFamily: fonts.bold, color: '#10B981', marginTop: 1 }}>
-                  You save £{totalSavings.toFixed(2)} today!
-                </Text>
-              )}
             </View>
 
             {(() => {
@@ -3392,15 +3331,6 @@ export default function GarageDetailScreen({ route, navigation }: any) {
                         : 'Customer Drop-off (Free)'}
                     </Text>
                   </View>
-
-                  {totalSavings > 0 ? (
-                    <View style={styles.summaryRow}>
-                      <Text style={[styles.summaryLabel, { color: '#10B981', fontWeight: 'bold' }]}>MOT Bundle Savings:</Text>
-                      <Text style={[styles.summaryValue, { color: '#10B981', fontWeight: 'bold' }]}>
-                        -£{totalSavings.toFixed(2)}
-                      </Text>
-                    </View>
-                  ) : null}
 
                   <View style={styles.summaryRow}>
                     <Text style={[styles.summaryLabel, { color: theme.colors.placeholder }]}>Appointment:</Text>
