@@ -28,6 +28,19 @@ import { buildGarageImageList, excludeBrokenImages, getGalleryViewState } from '
 import LoginRequiredModal from '../components/LoginRequiredModal';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+const ENGINE_CC_BANDS: Array<{
+  key: 'up_to_1200' | '1201_to_1500' | '1501_to_2000' | '2001_to_2400' | '2401_to_3500' | '3501_plus';
+  label: string;
+  subtitle: string;
+}> = [
+  { key: 'up_to_1200', label: '0 - 1200cc', subtitle: 'Small & City Cars' },
+  { key: '1201_to_1500', label: '1201 - 1500cc', subtitle: 'Compact Hatchbacks' },
+  { key: '1501_to_2000', label: '1501 - 2000cc', subtitle: 'Standard Family Cars & SUVs' },
+  { key: '2001_to_2400', label: '2001 - 2400cc', subtitle: 'Executive & Larger SUVs' },
+  { key: '2401_to_3500', label: '2401 - 3500cc', subtitle: 'Large V6, 4x4 & Vans' },
+  { key: '3501_plus', label: '3501cc+', subtitle: 'Performance & Heavy Vehicles' },
+];
+
 const GarageLogo = ({ uri, name, style, theme }: any) => {
   const [error, setError] = useState(false);
 
@@ -102,6 +115,7 @@ export default function GarageDetailScreen({ route, navigation }: any) {
   // Booking Flow States
   const [isBookingModalVisible, setIsBookingModalVisible] = useState(false);
   const [isLoginModalVisible, setIsLoginModalVisible] = useState(false);
+  const [ccModalService, setCcModalService] = useState<any | null>(null);
   const [selectedServices, setSelectedServices] = useState<any[]>([]);
   const selectedMotService = selectedServices[0] || null;
   const setSelectedMotService = (svc: any) => {
@@ -182,10 +196,17 @@ export default function GarageDetailScreen({ route, navigation }: any) {
     });
   }, [selectedServices, getRoutineServiceKey]);
 
-  // Dynamic Effective Price calculation for any service (Routine CC-tiers, Catalog/Custom CC-tiers & MOT Combo)
+  // Dynamic Effective Price calculation for any service (Routine CC-tiers & Catalog/Custom CC-tiers)
   const getServiceEffectivePrice = useCallback((service: any) => {
     return resolveGarageServicePrice(service, garage?.pricing, activeCcBracket, selectedServices);
   }, [garage?.pricing, activeCcBracket, selectedServices]);
+
+  const hasServiceCcPricing = useCallback((service: any) => {
+    if (!service) return false;
+    if (service?.ccPricing?.enabled) return true;
+    const routineKey = getRoutineServiceKey(service?.name);
+    return Boolean(routineKey && (garage?.pricing?.servicingTiers || garage?.pricing?.servicing));
+  }, [garage?.pricing, getRoutineServiceKey]);
 
   // Mobility / Delivery option state: 'dropOff' | 'collectAndDeliver' | 'courtesyCar'
   const [selectedMobilityOption, setSelectedMobilityOption] = useState<'dropOff' | 'collectAndDeliver' | 'courtesyCar'>('dropOff');
@@ -1603,6 +1624,7 @@ export default function GarageDetailScreen({ route, navigation }: any) {
                 const catIcon = getCategoryIcon(service.category, service.name);
                 const isMot = (service.category || '').toLowerCase().includes('mot') || (service.name || '').toLowerCase().includes('mot');
                 const isSelected = isServiceSelected(service);
+                const hasCcRates = hasServiceCcPricing(service);
 
                 return (
                   <View 
@@ -1632,10 +1654,10 @@ export default function GarageDetailScreen({ route, navigation }: any) {
                       </View>
                     )}
 
-                    {/* Top Row: Icon, Name & Category Badge */}
+                    {/* Top Row: Tap Card to Inspect Service & Engine CC Pricing */}
                     <TouchableOpacity 
                       activeOpacity={0.8}
-                      onPress={() => toggleSelectService(service)}
+                      onPress={() => setCcModalService(service)}
                       style={{ flexDirection: 'row', alignItems: 'flex-start' }}
                     >
                       <View style={[styles.serviceIconCircle, { backgroundColor: catTheme.bg }]}>
@@ -1693,6 +1715,44 @@ export default function GarageDetailScreen({ route, navigation }: any) {
                             {service.description}
                           </Text>
                         ) : null}
+
+                        {/* See pricing by Engine CC trigger button */}
+                        <View style={{ marginTop: 8, flexDirection: 'row', alignItems: 'center' }}>
+                          <View
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              paddingHorizontal: 9,
+                              paddingVertical: 4.5,
+                              borderRadius: 7,
+                              backgroundColor: hasCcRates ? theme.colors.primary + '12' : theme.colors.background,
+                              borderWidth: 1,
+                              borderColor: hasCcRates ? theme.colors.primary + '38' : theme.colors.border,
+                            }}
+                          >
+                            <MaterialCommunityIcons
+                              name={hasCcRates ? "engine-outline" : "information-outline"}
+                              size={13}
+                              color={hasCcRates ? theme.colors.primary : theme.colors.placeholder}
+                              style={{ marginRight: 5 }}
+                            />
+                            <Text
+                              style={{
+                                fontSize: 11,
+                                fontFamily: fonts.bold,
+                                color: hasCcRates ? theme.colors.primary : theme.colors.placeholder,
+                              }}
+                            >
+                              {hasCcRates ? 'See pricing acc to CC' : 'View rate details'}
+                            </Text>
+                            <MaterialCommunityIcons
+                              name="chevron-right"
+                              size={14}
+                              color={hasCcRates ? theme.colors.primary : theme.colors.placeholder}
+                              style={{ marginLeft: 2 }}
+                            />
+                          </View>
+                        </View>
                       </View>
                     </TouchableOpacity>
 
@@ -1700,22 +1760,23 @@ export default function GarageDetailScreen({ route, navigation }: any) {
                     <View style={[styles.serviceCardBottomRow, { borderTopColor: theme.colors.border + '50' }]}>
                       {(() => {
                         const effectivePrice = getServiceEffectivePrice(service);
-                        const routineKey = getRoutineServiceKey(service.name);
-                        const isRoutine = Boolean(routineKey);
 
                         return (
-                          <View>
+                          <TouchableOpacity
+                            onPress={() => setCcModalService(service)}
+                            activeOpacity={0.75}
+                          >
                             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                               <Text style={{ fontSize: 9.5, color: theme.colors.placeholder, fontFamily: fonts.bold, textTransform: 'uppercase' }}>
-                                {isRoutine
+                                {hasCcRates
                                   ? `${CC_BRACKET_NAMES[activeCcBracket] || 'Standard'} Rate`
-                                  : 'Standard Rate'}
+                                  : 'Fixed Rate'}
                               </Text>
                             </View>
                             <Text style={[styles.servicePriceText, { color: theme.colors.text }]}>
                               £{effectivePrice.toFixed(2)}
                             </Text>
-                          </View>
+                          </TouchableOpacity>
                         );
                       })()}
 
@@ -3412,6 +3473,246 @@ export default function GarageDetailScreen({ route, navigation }: any) {
             )}
           </KeyboardAvoidingView>
         </SafeAreaView>
+      </Modal>
+
+      {/* Service Engine CC Pricing Breakdown Modal */}
+      <Modal
+        visible={Boolean(ccModalService)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setCcModalService(null)}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' }}>
+          <View
+            style={{
+              backgroundColor: theme.colors.card,
+              borderTopLeftRadius: 20,
+              borderTopRightRadius: 20,
+              maxHeight: '85%',
+              paddingBottom: Platform.OS === 'ios' ? 24 : 16,
+            }}
+          >
+            {ccModalService ? (() => {
+              const modalCcRates = hasServiceCcPricing(ccModalService);
+              const modalSelected = isServiceSelected(ccModalService);
+              const modalCurrentPrice = getServiceEffectivePrice(ccModalService);
+              const svcKey = String(ccModalService._id || ccModalService.id || ccModalService.name);
+              const callMeta = getCallToBookMeta(svcKey);
+
+              return (
+                <>
+                  {/* Modal Header */}
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      paddingHorizontal: 18,
+                      paddingVertical: 14,
+                      borderBottomWidth: 1,
+                      borderBottomColor: theme.colors.border,
+                    }}
+                  >
+                    <View style={{ flex: 1, marginRight: 10 }}>
+                      <Text style={{ fontSize: 16.5, fontFamily: fonts.bold, color: theme.colors.text }}>
+                        {ccModalService.name}
+                      </Text>
+                      <Text style={{ fontSize: 11.5, fontFamily: fonts.medium, color: theme.colors.placeholder, marginTop: 2 }}>
+                        {ccModalService.category || 'Workshop Service'} • {ccModalService.duration || 45} mins • {garage?.name}
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => setCcModalService(null)}
+                      style={{
+                        width: 32,
+                        height: 32,
+                        borderRadius: 16,
+                        backgroundColor: theme.colors.background,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <MaterialCommunityIcons name="close" size={18} color={theme.colors.text} />
+                    </TouchableOpacity>
+                  </View>
+
+                  <ScrollView style={{ paddingHorizontal: 18, paddingTop: 14 }} showsVerticalScrollIndicator={false}>
+                    {ccModalService.description && ccModalService.description.trim() ? (
+                      <Text style={{ fontSize: 12.5, fontFamily: fonts.regular, color: theme.colors.placeholder, lineHeight: 18, marginBottom: 12 }}>
+                        {ccModalService.description.trim()}
+                      </Text>
+                    ) : null}
+
+                    {/* Active Vehicle Context Pill */}
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        padding: 10,
+                        borderRadius: 10,
+                        backgroundColor: theme.colors.primary + '10',
+                        borderWidth: 1,
+                        borderColor: theme.colors.primary + '30',
+                        marginBottom: 14,
+                      }}
+                    >
+                      <View style={{ flex: 1, marginRight: 8 }}>
+                        <Text style={{ fontSize: 10.5, fontFamily: fonts.bold, color: theme.colors.primary, textTransform: 'uppercase' }}>
+                          {selectedVehicle ? 'Your Selected Vehicle' : 'Default Estimate Band'}
+                        </Text>
+                        <Text style={{ fontSize: 12.5, fontFamily: fonts.semiBold, color: theme.colors.text, marginTop: 2 }}>
+                          {selectedVehicle
+                            ? `${selectedVehicle.registrationNumber || selectedVehicle.registration || ''} ${selectedVehicle.make || ''} ${selectedVehicle.model || ''} (${CC_BRACKET_NAMES[activeCcBracket]})`.trim()
+                            : `Standard ${CC_BRACKET_NAMES[activeCcBracket]} Band`}
+                        </Text>
+                      </View>
+                      <Text style={{ fontSize: 16, fontFamily: fonts.extraBold, color: theme.colors.primary }}>
+                        £{modalCurrentPrice.toFixed(2)}
+                      </Text>
+                    </View>
+
+                    {modalCcRates ? (
+                      <>
+                        <Text style={{ fontSize: 12.5, fontFamily: fonts.bold, color: theme.colors.text, marginBottom: 8 }}>
+                          Rates According to Engine Size (CC)
+                        </Text>
+                        <View style={{ gap: 8, marginBottom: 16 }}>
+                          {ENGINE_CC_BANDS.map((band) => {
+                            const tierPrice = resolveGarageServicePrice(ccModalService, garage?.pricing, band.key, []);
+                            const isActiveBand = activeCcBracket === band.key;
+                            return (
+                              <View
+                                key={band.key}
+                                style={{
+                                  flexDirection: 'row',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  paddingVertical: 10,
+                                  paddingHorizontal: 12,
+                                  borderRadius: 10,
+                                  borderWidth: isActiveBand ? 1.5 : 1,
+                                  borderColor: isActiveBand ? theme.colors.primary : theme.colors.border,
+                                  backgroundColor: isActiveBand ? theme.colors.primary + '12' : theme.colors.background,
+                                }}
+                              >
+                                <View style={{ flex: 1, marginRight: 10 }}>
+                                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                    <Text style={{ fontSize: 13.5, fontFamily: fonts.bold, color: theme.colors.text }}>
+                                      {band.label}
+                                    </Text>
+                                    {isActiveBand && (
+                                      <View style={{ backgroundColor: theme.colors.primary, paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 4 }}>
+                                        <Text style={{ fontSize: 9.5, fontFamily: fonts.bold, color: '#FFFFFF' }}>
+                                          {selectedVehicle ? 'Your Car' : 'Default'}
+                                        </Text>
+                                      </View>
+                                    )}
+                                  </View>
+                                  <Text style={{ fontSize: 11, fontFamily: fonts.regular, color: theme.colors.placeholder, marginTop: 1 }}>
+                                    {band.subtitle}
+                                  </Text>
+                                </View>
+                                <Text style={{ fontSize: 15, fontFamily: fonts.extraBold, color: isActiveBand ? theme.colors.primary : theme.colors.text }}>
+                                  £{tierPrice.toFixed(2)}
+                                </Text>
+                              </View>
+                            );
+                          })}
+                        </View>
+                      </>
+                    ) : (
+                      <View
+                        style={{
+                          padding: 14,
+                          borderRadius: 10,
+                          borderWidth: 1,
+                          borderColor: theme.colors.border,
+                          backgroundColor: theme.colors.background,
+                          marginBottom: 16,
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                        }}
+                      >
+                        <View style={{ flex: 1, marginRight: 10 }}>
+                          <Text style={{ fontSize: 13, fontFamily: fonts.bold, color: theme.colors.text }}>
+                            Fixed Price (All Engine Sizes)
+                          </Text>
+                          <Text style={{ fontSize: 11.5, fontFamily: fonts.regular, color: theme.colors.placeholder, marginTop: 2 }}>
+                            Same rate applies regardless of engine CC.
+                          </Text>
+                        </View>
+                        <Text style={{ fontSize: 16, fontFamily: fonts.extraBold, color: theme.colors.primary }}>
+                          £{modalCurrentPrice.toFixed(2)}
+                        </Text>
+                      </View>
+                    )}
+                  </ScrollView>
+
+                  {/* Modal Bottom Actions */}
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 10,
+                      paddingHorizontal: 18,
+                      paddingTop: 10,
+                      borderTopWidth: 1,
+                      borderTopColor: theme.colors.border,
+                    }}
+                  >
+                    <TouchableOpacity
+                      style={{
+                        flex: 1,
+                        paddingVertical: 11,
+                        borderRadius: 10,
+                        borderWidth: 1,
+                        borderColor: modalSelected ? '#EF4444' : theme.colors.primary,
+                        backgroundColor: modalSelected ? '#EF444410' : theme.colors.primary + '12',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                      onPress={() => {
+                        toggleSelectService(ccModalService);
+                        setCcModalService(null);
+                      }}
+                    >
+                      <Text style={{ fontSize: 13, fontFamily: fonts.bold, color: modalSelected ? '#EF4444' : theme.colors.primary }}>
+                        {modalSelected ? 'Remove Selection' : 'Select Service'}
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={{
+                        flex: 1.2,
+                        paddingVertical: 11,
+                        borderRadius: 10,
+                        backgroundColor: isConciergeBooking ? callMeta.bg : theme.colors.primary,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                      disabled={isConciergeBooking ? callMeta.disabled : false}
+                      onPress={() => {
+                        const targetSvc = ccModalService;
+                        setCcModalService(null);
+                        if (isConciergeBooking) {
+                          handleCallToBook(targetSvc, svcKey);
+                        } else {
+                          handleOpenBookingModal(targetSvc);
+                        }
+                      }}
+                    >
+                      <Text style={{ fontSize: 13, fontFamily: fonts.bold, color: isConciergeBooking ? callMeta.textColor : '#FFFFFF' }}>
+                        {isConciergeBooking ? callMeta.text : 'Book This Service'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </>
+              );
+            })() : null}
+          </View>
+        </View>
       </Modal>
 
       {/* Login Required Modal */}
