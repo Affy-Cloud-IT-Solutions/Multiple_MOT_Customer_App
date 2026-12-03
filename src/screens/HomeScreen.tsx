@@ -330,7 +330,7 @@ export default function HomeScreen({ navigation }: any) {
       : [];
 
     return active.map((s: any) => {
-      const cat = s.isCustom && (!s.category || s.category === 'Other') ? 'Custom' : (s.category || 'Servicing');
+      const cat = s.isCustom && (!s.category || s.category === 'Other' || s.category === 'Others') ? 'Custom' : (s.category || 'Servicing');
       const iconMeta = resolveServiceIcon(s.name, cat);
       const cc1500 = s.ccPricing?.enabled ? Number(s.ccPricing?.['1501_to_2000']) : NaN;
       const resolvedBasePrice = !isNaN(cc1500) && cc1500 > 0 ? cc1500 : (Number(s.price) || 0);
@@ -397,7 +397,7 @@ export default function HomeScreen({ navigation }: any) {
   const getGarageServices = (garage: any) => {
     const apiServices = buildGarageServicesFromApi(garage);
     return apiServices.map((svc: any) => {
-      const cat = svc.isCustom && (!svc.category || svc.category === 'Other') ? 'Custom' : (svc.category || 'Servicing');
+      const cat = svc.isCustom && (!svc.category || svc.category === 'Other' || svc.category === 'Others') ? 'Custom' : (svc.category || 'Servicing');
       const catMeta = resolveCategoryDetails(cat, svc.name);
       const iconMeta = resolveServiceIcon(svc.name, cat);
       const resolvedPrice = resolveGarageServicePrice(svc, garage?.pricing, primaryVehicleCc);
