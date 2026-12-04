@@ -1614,8 +1614,11 @@ export default function GarageDetailScreen({ route, navigation }: any) {
             {displayServices.length === 0 ? (
               <View style={[styles.serviceEmptyBox, { backgroundColor: theme.colors.card, borderColor: theme.colors.border }]}>
                 <MaterialCommunityIcons name="wrench-outline" size={28} color={theme.colors.placeholder} />
+                <Text style={[styles.serviceEmptyText, { color: theme.colors.text, fontFamily: fonts.bold, marginBottom: 4 }]}>
+                  Services Not Added Yet
+                </Text>
                 <Text style={[styles.serviceEmptyText, { color: theme.colors.placeholder }]}>
-                  No services currently available for this garage.
+                  This garage has not added any services or pricing rates yet.
                 </Text>
               </View>
             ) : (
