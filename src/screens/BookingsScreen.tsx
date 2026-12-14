@@ -25,6 +25,8 @@ import { openGarageDirections } from '../utils/mapUtils';
 import { fonts } from '../theme/theme';
 import { formatBookingDate, formatDateWithWeekday, formatShortDate } from '../utils/dateUtils';
 import CustomerInvoiceModal from '../components/CustomerInvoiceModal';
+import LoadMoreFooter from '../components/LoadMoreFooter';
+import { usePaginatedList } from '../hooks/usePaginatedList';
 
 const monthNames = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -66,6 +68,7 @@ export default function BookingsScreen({ navigation }: any) {
     cancelBooking,
     dismissedAlertIds = [],
     dismissCustomerAlert,
+    authFetch,
   } = useAppValues();
 
   const [refreshing, setRefreshing] = useState(false);
@@ -100,21 +103,46 @@ export default function BookingsScreen({ navigation }: any) {
     lastName: user?.name?.split(' ').slice(1).join(' ') || '',
   };
 
+  const apiBookingStatusParam =
+    selectedFilter === 'CONFIRMED' ? 'Approved,Confirmed,Acknowledged'
+    : selectedFilter === 'IN_PROGRESS' ? 'In Progress,InProgress'
+    : selectedFilter === 'PENDING' ? 'Pending'
+    : selectedFilter === 'REJECTED' ? 'Rejected'
+    : selectedFilter === 'COMPLETED' ? 'Completed'
+    : selectedFilter === 'CANCELLED' ? 'Cancelled'
+    : undefined;
+
+  const bookingsPagination = usePaginatedList<any>({
+    endpoint: '/alerts',
+    authFetch,
+    dataKey: 'alerts',
+    limit: 20,
+    params: {
+      type: 'BOOKED',
+      status: apiBookingStatusParam,
+      search: searchQuery.trim() || undefined,
+    },
+    enabled: Boolean(token),
+  });
+
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await refreshData();
+      await Promise.all([bookingsPagination.refresh(), refreshData()]);
     } catch (e) {
       console.error('[BookingsScreen] Refresh error:', e);
     } finally {
       setRefreshing(false);
     }
-  }, [refreshData]);
+  }, [refreshData, bookingsPagination.refresh]);
 
   useFocusEffect(
     useCallback(() => {
+      if (token) {
+        bookingsPagination.refresh();
+      }
       refreshData();
-    }, [refreshData])
+    }, [refreshData, token])
   );
 
   // Extract all BOOKED alerts belonging strictly to current logged-in customer
@@ -254,43 +282,32 @@ export default function BookingsScreen({ navigation }: any) {
     };
   }, [allCustomerBookings]);
 
-  // Filtered & searched bookings
+  // Filtered & searched bookings (backed by server-paginated list + sort/date refinement)
   const filteredBookings = useMemo(() => {
-    return allCustomerBookings.filter((b) => {
-      const s = (b.status || '').toLowerCase();
-      const isPending = s === 'pending';
-      const isConfirmed = s === 'approved' || s === 'confirmed' || s === 'acknowledged';
-      const isInProgress = s === 'in progress' || s === 'inprogress';
-      const isCompleted = s === 'completed';
-      const isRejected = s === 'rejected';
-      const isCancelled = s === 'cancelled';
-
-      let matchFilter = true;
-      if (selectedFilter === 'CONFIRMED') matchFilter = isConfirmed;
-      else if (selectedFilter === 'IN_PROGRESS') matchFilter = isInProgress;
-      else if (selectedFilter === 'PENDING') matchFilter = isPending;
-      else if (selectedFilter === 'REJECTED') matchFilter = isRejected;
-      else if (selectedFilter === 'COMPLETED') matchFilter = isCompleted;
-      else if (selectedFilter === 'CANCELLED') matchFilter = isCancelled;
-
-      if (!matchFilter) return false;
-
+    const base = (bookingsPagination.items || []).filter((b) => {
       // Date filter: strictly matches custom date if selected
       if (dateFilter === 'CUSTOM' && selectedCustomDate) {
         const itemYMD = toYMD(b.date);
         if (itemYMD !== selectedCustomDate) return false;
       }
-
-      if (!searchQuery.trim()) return true;
-      const q = searchQuery.toLowerCase().trim();
-      const reg = (b.registrationNumber || '').toLowerCase();
-      const mm = (b.makeModel || '').toLowerCase();
-      const gn = (b.garageName || b.stationName || b.garage?.name || '').toLowerCase();
-      const svc = (b.serviceName || '').toLowerCase();
-
-      return reg.includes(q) || mm.includes(q) || gn.includes(q) || svc.includes(q);
+      return true;
     });
-  }, [allCustomerBookings, selectedFilter, dateFilter, selectedCustomDate, searchQuery]);
+    return base.sort((a, b) => {
+      if (sortBy === 'APPOINTMENT_DATE') {
+        const dateA = new Date(a.date || 0).getTime();
+        const dateB = new Date(b.date || 0).getTime();
+        return dateB - dateA;
+      }
+      const anyA = a as any;
+      const anyB = b as any;
+      const timeA = new Date(anyA.createdAt || anyA.timestamp || anyA.bookingDate || anyA.date || 0).getTime();
+      const timeB = new Date(anyB.createdAt || anyB.timestamp || anyB.bookingDate || anyB.date || 0).getTime();
+      if (timeB !== timeA) return timeB - timeA;
+      const dateA = new Date(a.date || 0).getTime();
+      const dateB = new Date(b.date || 0).getTime();
+      return dateB - dateA;
+    });
+  }, [bookingsPagination.items, dateFilter, selectedCustomDate, sortBy]);
 
   const handleCancel = (booking: any) => {
     const bookingId = booking.id || booking._id;
@@ -310,7 +327,7 @@ export default function BookingsScreen({ navigation }: any) {
               if (cancelBooking) {
                 await cancelBooking(bookingId, 'Cancelled by customer');
               }
-              await refreshData();
+              await Promise.all([bookingsPagination.refresh(), refreshData()]);
               setSelectedBookingForDetails(null);
               Alert.alert('Booking Cancelled', 'Your appointment has been cancelled successfully.');
             } catch (err: any) {
@@ -749,6 +766,8 @@ export default function BookingsScreen({ navigation }: any) {
       <ScrollView
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
+        onScroll={bookingsPagination.handleScrollNearEnd}
+        scrollEventThrottle={300}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -792,7 +811,12 @@ export default function BookingsScreen({ navigation }: any) {
             ))}
           </View>
         )}
-        {filteredBookings.length === 0 ? (
+        {bookingsPagination.loading && filteredBookings.length === 0 ? (
+          <View style={[styles.emptyContainer, { backgroundColor: theme.colors.card, borderColor: theme.colors.border }]}>
+            <ActivityIndicator size="large" color={theme.colors.secondary} />
+            <Text style={[styles.emptySubtitle, { color: theme.colors.placeholder, marginTop: 12 }]}>Loading bookings...</Text>
+          </View>
+        ) : filteredBookings.length === 0 ? (
           <View style={[styles.emptyContainer, { backgroundColor: theme.colors.card, borderColor: theme.colors.border }]}>
             <View style={[styles.emptyIconCircle, { backgroundColor: theme.colors.secondary + '15' }]}>
               <MaterialCommunityIcons name="calendar-blank-outline" size={42} color={theme.colors.secondary} />
@@ -1101,6 +1125,14 @@ export default function BookingsScreen({ navigation }: any) {
             );
           })
         )}
+        <LoadMoreFooter
+          itemCount={bookingsPagination.items.length}
+          totalCount={bookingsPagination.totalCount}
+          hasMore={bookingsPagination.hasMore}
+          loadingMore={bookingsPagination.loadingMore}
+          onLoadMore={bookingsPagination.loadMore}
+          label="Load More Bookings"
+        />
       </ScrollView>
 
       {/* Booking Details BottomSheet Modal */}

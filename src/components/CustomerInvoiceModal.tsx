@@ -126,15 +126,16 @@ export default function CustomerInvoiceModal({ visible, booking, onClose }: Prop
 
   const bookingRef = `REF-${String(bookingId || invoice?._id || '000000').slice(-6).toUpperCase()}`;
 
-  // Financials
-  const subtotal = Number(invoice?.subtotal ?? (Number(booking?.price || 50)));
+  // Financials (compute VAT on post-discount taxable base, matching backend Invoice schema)
+  const subtotal = Number(invoice?.subtotal ?? booking?.price ?? 0);
   const vatRate = Number(invoice?.vatRate ?? 20);
-  const vatAmount = Number(invoice?.vatAmount ?? (subtotal * (vatRate / 100)));
   const discountAmount = Number(invoice?.discountAmount ?? 0);
+  const taxableBase = Math.max(0, subtotal - discountAmount);
+  const vatAmount = Number(invoice?.vatAmount ?? (Math.round(taxableBase * (vatRate / 100) * 100) / 100));
   const discountLabel = invoice?.discountType === 'PERCENT' && invoice?.discountValue
     ? `Discount (${invoice.discountValue}% OFF):`
     : 'Discount:';
-  const grandTotal = Number(invoice?.grandTotal ?? (subtotal + vatAmount - discountAmount));
+  const grandTotal = Number(invoice?.grandTotal ?? (Math.round((taxableBase + vatAmount) * 100) / 100));
   const paymentStatus = invoice?.paymentStatus || booking?.paymentStatus || 'Pending';
   const isPaid = paymentStatus === 'Paid';
   const invoiceNumber = invoice?.invoiceNumber || booking?.invoiceNumber || '';

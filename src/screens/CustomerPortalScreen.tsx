@@ -12,6 +12,7 @@ import {
   Platform,
   UIManager,
   Switch,
+  RefreshControl,
 } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useAppTheme } from '../context/ThemeContext';
@@ -23,6 +24,8 @@ import { useModelAvailability } from '../hooks/useModelAvailability';
 import { openGarageDirections } from '../utils/mapUtils';
 import Toast from 'react-native-toast-message';
 import CustomerHeader from '../components/CustomerHeader';
+import { usePaginatedList } from '../hooks/usePaginatedList';
+import LoadMoreFooter from '../components/LoadMoreFooter';
 import { fonts } from '../theme/theme';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -35,6 +38,15 @@ export default function CustomerPortalScreen({ route, navigation }: any) {
 
   // Find active customer
   const customerId = route?.params?.customerId || user?.customerId;
+  const vehiclesPagination = usePaginatedList<any>({
+    endpoint: '/vehicles',
+    authFetch,
+    dataKey: 'vehicles',
+    limit: 20,
+    params: customerId ? { customerId } : {},
+    enabled: Boolean(token),
+  });
+
   const customer = customers.find((c) => 
     (customerId && (
       String(c.id).toLowerCase() === String(customerId).toLowerCase() ||
@@ -81,13 +93,11 @@ export default function CustomerPortalScreen({ route, navigation }: any) {
     );
   }
 
-  // Active customer vehicles
-  const customerVehicles = vehicles.filter((v) => 
-    v.customerId && (
-      String(v.customerId).toLowerCase() === String(customer.id || '').toLowerCase() ||
-      String(v.customerId).toLowerCase() === String(customer._id || '').toLowerCase()
-    ) && v.status !== 'Sold' && v.status !== 'Scrapped' && v.status !== 'Rejected'
+  // Active customer vehicles (backed by server-paginated list)
+  const activePaginatedVehicles = vehiclesPagination.items.filter((v) =>
+    v.status !== 'Sold' && v.status !== 'Scrapped' && v.status !== 'Rejected'
   );
+  const customerVehicles = activePaginatedVehicles;
 
   const getDaysUntilExpiry = (expiryDateStr?: string) => {
     if (!expiryDateStr) return -1;
@@ -103,10 +113,13 @@ export default function CustomerPortalScreen({ route, navigation }: any) {
 
   useEffect(() => {
     const unsubscribe = navigation.addListener('focus', () => {
+      if (token) {
+        vehiclesPagination.refresh();
+      }
       refreshData();
     });
     return unsubscribe;
-  }, [navigation]);
+  }, [navigation, token]);
 
   // New Vehicle form states
   const [showAddForm, setShowAddForm] = useState(false);
@@ -318,6 +331,7 @@ export default function CustomerPortalScreen({ route, navigation }: any) {
             try {
               setLoadingAction(actionId);
               await deleteVehicle(vehicleId);
+              vehiclesPagination.refresh();
               Toast.show({
                 type: 'success',
                 text1: 'Vehicle Deleted',
@@ -403,6 +417,7 @@ export default function CustomerPortalScreen({ route, navigation }: any) {
       setEngineSize('');
       setLookupSuccessInfo(null);
       setShowAddForm(false);
+      vehiclesPagination.refresh();
 
       Alert.alert(
         'Vehicle Added',
@@ -445,7 +460,22 @@ export default function CustomerPortalScreen({ route, navigation }: any) {
 
       {/* Vehicles Content */}
       <View style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          onScroll={vehiclesPagination.handleScrollNearEnd}
+          scrollEventThrottle={300}
+          refreshControl={
+            <RefreshControl
+              refreshing={vehiclesPagination.refreshing}
+              onRefresh={() => {
+                vehiclesPagination.refresh();
+                refreshData();
+              }}
+              colors={[theme.colors.secondary]}
+            />
+          }
+        >
 
 
 
@@ -649,7 +679,14 @@ export default function CustomerPortalScreen({ route, navigation }: any) {
               </TouchableOpacity>
             </View>
 
-            {customerVehicles.length === 0 ? (
+            {vehiclesPagination.loading && customerVehicles.length === 0 ? (
+              <View style={styles.emptyContainer}>
+                <ActivityIndicator size="large" color={theme.colors.secondary} />
+                <Text style={[styles.emptyText, { color: theme.colors.placeholder, marginTop: 12 }]}>
+                  Loading your vehicles...
+                </Text>
+              </View>
+            ) : customerVehicles.length === 0 ? (
               <View style={styles.emptyContainer}>
                 <MaterialCommunityIcons name="car-outline" size={48} color={theme.colors.placeholder} style={{ marginBottom: 12 }} />
                 <Text style={[styles.emptyText, { color: theme.colors.placeholder }]}>
@@ -843,6 +880,14 @@ export default function CustomerPortalScreen({ route, navigation }: any) {
                 );
               })
             )}
+            <LoadMoreFooter
+              itemCount={customerVehicles.length}
+              totalCount={vehiclesPagination.totalCount}
+              hasMore={vehiclesPagination.hasMore}
+              loadingMore={vehiclesPagination.loadingMore}
+              onLoadMore={vehiclesPagination.loadMore}
+              label="Load More Vehicles"
+            />
           </ScrollView>
         </View>
       </View>

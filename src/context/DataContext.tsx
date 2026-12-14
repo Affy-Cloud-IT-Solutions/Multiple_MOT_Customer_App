@@ -1268,8 +1268,8 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
 
   const fetchStaffList = async (): Promise<any[]> => {
     const decoded = decodeToken(token);
-    const role = decoded?.role || user?.role || 'customer';
-    if (role !== 'admin') {
+    const role = String(decoded?.role || user?.role || 'customer').toLowerCase();
+    if (role !== 'admin' && role !== 'super_admin') {
       console.log('[DATA CONTEXT] Skipping staff list fetch: Insufficient permissions (role is not admin).');
       return [];
     }
@@ -1503,7 +1503,7 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
       });
       if (res.ok) {
         const data = await res.json();
-        return data.quote || null;
+        return data?.quote || data || null;
       }
       return null;
     } catch (err) {

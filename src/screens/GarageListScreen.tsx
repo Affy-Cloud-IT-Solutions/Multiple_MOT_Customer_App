@@ -34,6 +34,8 @@ import CustomerHeader from '../components/CustomerHeader';
 import SelectAreaBottomSheet from '../components/SelectAreaBottomSheet';
 import FilterServiceBottomSheet, { isServiceMatch } from '../components/FilterServiceBottomSheet';
 import LoginRequiredModal from '../components/LoginRequiredModal';
+import LoadMoreFooter from '../components/LoadMoreFooter';
+import { usePaginatedList } from '../hooks/usePaginatedList';
 import { fonts } from '../theme/theme';
 
 const getUserInitials = (name?: string, email?: string) => {
@@ -77,9 +79,6 @@ export default function GarageListScreen({ route, navigation }: any) {
   const { theme } = useAppTheme();
   const { user, token, userLocation, setUserLocation, isOutsideUK, authFetch } = useAppValues();
 
-  const [garages, setGarages] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState(route?.params?.searchQuery || route?.params?.search || '');
   const [activeServiceFilters, setActiveServiceFilters] = useState<string[]>(() => {
     if (route?.params?.serviceFilters && Array.isArray(route?.params?.serviceFilters)) {
@@ -101,7 +100,6 @@ export default function GarageListScreen({ route, navigation }: any) {
   });
   const [activeServiceFilter, setActiveServiceFilter] = useState<string>(route?.params?.serviceFilter || '');
   const [activeServiceTitle, setActiveServiceTitle] = useState<string>(route?.params?.serviceTitle || '');
-  const [error, setError] = useState<string | null>(null);
 
   // Live Location & Sorting State
   const [userCoordinates, setUserCoordinates] = useState<Coordinates | null>(null);
@@ -127,6 +125,34 @@ export default function GarageListScreen({ route, navigation }: any) {
 
   const activeCoordinates = userLocation || userCoordinates;
 
+  const trimmedQuery = (searchQuery || '').trim();
+  const isQuerySameAsServiceFilter =
+    Boolean(trimmedQuery) &&
+    (activeServiceFilters.some((fk) => trimmedQuery.toLowerCase() === fk.toLowerCase().trim()) ||
+      activeServiceTitles.some((st) => trimmedQuery.toLowerCase() === st.toLowerCase().trim()));
+
+  const garagesPagination = usePaginatedList<any>({
+    endpoint: '/garages',
+    authFetch,
+    dataKey: 'garages',
+    limit: 15,
+    params: {
+      search: !isQuerySameAsServiceFilter && trimmedQuery ? trimmedQuery : undefined,
+      service: activeServiceFilter.trim() || undefined,
+      lat: activeCoordinates?.latitude,
+      lng: activeCoordinates?.longitude,
+      sortBy: isNearMeActive ? 'distance' : activeCoordinates ? 'distance' : 'rating',
+    },
+  });
+
+  const garages = useMemo(
+    () => (garagesPagination.items || []).filter((g: any) => g.status === 'Approved'),
+    [garagesPagination.items]
+  );
+  const loading = garagesPagination.loading && garages.length === 0;
+  const refreshing = garagesPagination.refreshing;
+  const error = garagesPagination.error;
+
   // Background fetch user's live coordinates on screen mount
   useEffect(() => {
     requestUserLiveLocation().then((coords) => {
@@ -139,7 +165,7 @@ export default function GarageListScreen({ route, navigation }: any) {
   // Sync searchQuery, serviceFilter & nearMe when navigating with parameters, and refresh garage list
   useFocusEffect(
     useCallback(() => {
-      fetchGaragesList();
+      garagesPagination.refresh();
 
       const pSearch = route?.params?.searchQuery !== undefined ? route.params.searchQuery : route?.params?.search;
       const pFilters = route?.params?.serviceFilters;
@@ -180,31 +206,6 @@ export default function GarageListScreen({ route, navigation }: any) {
       }
     }, [route?.params?.searchQuery, route?.params?.search, route?.params?.serviceFilter, route?.params?.serviceFilters, route?.params?.serviceTitle, route?.params?.serviceTitles, route?.params?.nearMe])
   );
-
-  const fetchGaragesList = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await authFetch(`${BASE_URL}/garages`, {
-        headers: {},
-      });
-      if (!response.ok) {
-        throw new Error('Failed to load registered garages.');
-      }
-      const data = await response.json();
-      const approvedOnly = Array.isArray(data) ? data.filter((g: any) => g.status === 'Approved') : [];
-      setGarages(approvedOnly);
-    } catch (err: any) {
-      console.error(err);
-      setError(err.message || 'Could not connect to server.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchGaragesList();
-  }, [token]);
 
   // Handler: Hardware Live GPS for "Near Me"
   const handleTriggerNearMe = async () => {
@@ -325,7 +326,6 @@ export default function GarageListScreen({ route, navigation }: any) {
 
   // Pull to reload: reset all filters, every search, near me, and refresh data & GPS location
   const handleRefreshAndReset = async () => {
-    setRefreshing(true);
     // 1. Reset all filter and search states
     setSearchQuery('');
     setStreetPredictions([]);
@@ -335,7 +335,6 @@ export default function GarageListScreen({ route, navigation }: any) {
     setActiveServiceFilter('');
     setActiveServiceTitle('');
     setIsNearMeActive(false);
-    setError(null);
 
     // 2. Clear route params in react-navigation
     navigation.setParams({
@@ -349,26 +348,13 @@ export default function GarageListScreen({ route, navigation }: any) {
     });
 
     try {
-      // 3. Fetch fresh registered garages list from server
-      const response = await authFetch(`${BASE_URL}/garages`, {
-        headers: {},
-      });
-      if (!response.ok) {
-        throw new Error('Failed to load registered garages.');
-      }
-      const data = await response.json();
-      setGarages(data);
-
-      // 4. Update live GPS coordinates
+      await garagesPagination.refresh();
       const coords = await requestUserLiveLocation();
       if (coords) {
         setUserCoordinates(coords);
       }
     } catch (err: any) {
       console.error('Refresh error:', err);
-      setError(err.message || 'Could not connect to server.');
-    } finally {
-      setRefreshing(false);
     }
   };
 
@@ -1054,6 +1040,18 @@ export default function GarageListScreen({ route, navigation }: any) {
           keyExtractor={(item) => item.id || item._id}
           renderItem={renderGarageItem}
           contentContainerStyle={styles.listContent}
+          onEndReached={() => garagesPagination.loadMore()}
+          onEndReachedThreshold={0.4}
+          ListFooterComponent={
+            <LoadMoreFooter
+              itemCount={processedGarages.length}
+              totalCount={garagesPagination.totalCount}
+              hasMore={garagesPagination.hasMore}
+              loadingMore={garagesPagination.loadingMore}
+              onLoadMore={garagesPagination.loadMore}
+              label="Load More Garages"
+            />
+          }
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
