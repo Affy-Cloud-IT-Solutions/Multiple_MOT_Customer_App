@@ -1879,23 +1879,14 @@ export default function GarageDetailScreen({ route, navigation }: any) {
                 <TouchableOpacity
                   style={[
                     styles.mobilityPill,
-                    {
-                      backgroundColor: theme.colors.card,
-                      borderColor: theme.colors.border,
-                      opacity: 0.48,
-                    },
+                    selectedMobilityOption === 'collectAndDeliver'
+                      ? { backgroundColor: theme.colors.primary + '18', borderColor: theme.colors.primary }
+                      : { backgroundColor: theme.colors.card, borderColor: theme.colors.border },
                   ]}
-                  activeOpacity={0.85}
-                  onPress={() => {
-                    Toast.show({
-                      type: 'info',
-                      text1: 'Collection & Delivery',
-                      text2: 'This feature coming soon.',
-                    });
-                  }}
+                  onPress={() => setSelectedMobilityOption('collectAndDeliver')}
                 >
-                  <Text style={[styles.mobilityPillText, { color: theme.colors.placeholder }]}>
-                    Collect & Deliver (Coming Soon)
+                  <Text style={[styles.mobilityPillText, { color: selectedMobilityOption === 'collectAndDeliver' ? theme.colors.primary : theme.colors.placeholder }]}>
+                    Collect & Deliver (+£{Number(garage.pricing.delivery.collectAndDeliver.price ?? 15)})
                   </Text>
                 </TouchableOpacity>
               )}

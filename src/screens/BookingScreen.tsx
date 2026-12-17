@@ -1782,6 +1782,24 @@ export default function BookingScreen({ route, navigation }: any) {
                 </Text>
               </TouchableOpacity>
 
+              {selectedGarage?.pricing?.delivery?.collectAndDeliver?.enabled ? (
+                <TouchableOpacity
+                  style={{
+                    paddingHorizontal: 12,
+                    paddingVertical: 8,
+                    borderRadius: 8,
+                    borderWidth: 1,
+                    backgroundColor: selectedMobilityOption === 'collectAndDeliver' ? theme.colors.primary + '18' : theme.colors.card,
+                    borderColor: selectedMobilityOption === 'collectAndDeliver' ? theme.colors.primary : theme.colors.border,
+                  }}
+                  onPress={() => setSelectedMobilityOption('collectAndDeliver')}
+                >
+                  <Text style={{ fontFamily: fonts.bold, fontSize: 11.5, color: selectedMobilityOption === 'collectAndDeliver' ? theme.colors.primary : theme.colors.placeholder }}>
+                    Collect & Deliver (+£{Number(selectedGarage.pricing.delivery.collectAndDeliver.price ?? 15)})
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+
               {selectedGarage?.pricing?.delivery?.courtesyCar?.enabled ? (
                 <TouchableOpacity
                   style={{
@@ -1800,48 +1818,6 @@ export default function BookingScreen({ route, navigation }: any) {
                 </TouchableOpacity>
               ) : null}
             </View>
-
-            {selectedGarage?.pricing?.delivery?.collectAndDeliver?.enabled ? (
-              <View
-                style={{
-                  position: 'relative',
-                  borderRadius: 10,
-                  borderWidth: 1,
-                  borderColor: theme.colors.border,
-                  overflow: 'hidden',
-                  padding: 10,
-                  backgroundColor: theme.colors.card,
-                }}
-              >
-                <View pointerEvents="none" style={{ opacity: 0.16 }}>
-                  <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: theme.colors.text }}>
-                    Collection & Delivery (+£{Number(selectedGarage.pricing.delivery.collectAndDeliver.price ?? 15)})
-                  </Text>
-                  <Text style={{ fontFamily: fonts.regular, fontSize: 11, color: theme.colors.placeholder }}>
-                    Garage collects and returns vehicle from your address.
-                  </Text>
-                </View>
-                <View
-                  style={{
-                    position: 'absolute',
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    backgroundColor: isDarkMode ? 'rgba(15, 23, 42, 0.78)' : 'rgba(248, 250, 252, 0.84)',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexDirection: 'row',
-                    gap: 6,
-                  }}
-                >
-                  <MaterialCommunityIcons name="clock-outline" size={14} color={theme.colors.primary} />
-                  <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: theme.colors.text }}>
-                    Collection & Delivery: This feature coming soon
-                  </Text>
-                </View>
-              </View>
-            ) : null}
           </View>
         ) : null}
 
