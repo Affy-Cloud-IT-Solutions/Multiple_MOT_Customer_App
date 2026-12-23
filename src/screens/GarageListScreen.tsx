@@ -416,22 +416,34 @@ export default function GarageListScreen({ route, navigation }: any) {
     const doesGarageMatchFilter = (g: any, fk: string) => {
       const filterLower = (fk || '').toLowerCase().trim();
       if (!filterLower) return true;
+      const activeSvcs = Array.isArray(g.services)
+        ? g.services.filter((s: any) => s && s.isActive !== false && (!s.isCustom || s.status === 'Approved'))
+        : [];
+      const hasExplicitServices = Boolean(g.servicesConfigured) || activeSvcs.length > 0;
+      const isLegacyConfigured = !hasExplicitServices && g.pricing?.isConfigured === true;
+
       if (filterLower.includes('mot')) {
-        return Boolean(g.pricing?.mot?.standalonePrice || g.pricing?.isConfigured || (Array.isArray(g.services) && g.services.some((s: any) => isServiceMatch(s, fk))));
+        return Boolean(
+          activeSvcs.some((s: any) => isServiceMatch(s, fk)) ||
+          (isLegacyConfigured && (g.pricing?.mot?.standalonePrice || g.pricing?.isConfigured))
+        );
       }
       if (filterLower.includes('full') || filterLower.includes('interim') || filterLower.includes('major') || filterLower.includes('oil') || filterLower.includes('service')) {
-        return Boolean(g.pricing?.servicing || g.pricing?.servicingTiers || g.pricing?.isConfigured || (Array.isArray(g.services) && g.services.some((s: any) => isServiceMatch(s, fk))));
+        return Boolean(
+          activeSvcs.some((s: any) => isServiceMatch(s, fk)) ||
+          (isLegacyConfigured && (g.pricing?.servicing || g.pricing?.servicingTiers || g.pricing?.isConfigured))
+        );
       }
       if (filterLower.includes('collect') || filterLower.includes('deliver')) {
-        return Boolean(g.pricing?.delivery?.collectAndDeliver?.enabled || (Array.isArray(g.services) && g.services.some((s: any) => isServiceMatch(s, fk))));
+        return Boolean(g.pricing?.delivery?.collectAndDeliver?.enabled || activeSvcs.some((s: any) => isServiceMatch(s, fk)));
       }
       if (filterLower.includes('courtesy')) {
-        return Boolean(g.pricing?.delivery?.courtesyCar?.enabled || (Array.isArray(g.services) && g.services.some((s: any) => isServiceMatch(s, fk))));
+        return Boolean(g.pricing?.delivery?.courtesyCar?.enabled || activeSvcs.some((s: any) => isServiceMatch(s, fk)));
       }
       if (Array.isArray(g.pricing?.customProducts)) {
         if (g.pricing.customProducts.some((p: any) => (p.name || '').toLowerCase().includes(filterLower))) return true;
       }
-      return Array.isArray(g.services) && g.services.some((s: any) => isServiceMatch(s, fk));
+      return activeSvcs.some((s: any) => isServiceMatch(s, fk));
     };
 
     // Check if any garage matches all selected filters

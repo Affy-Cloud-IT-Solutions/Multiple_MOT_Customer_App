@@ -261,16 +261,28 @@ export default function FilterServiceBottomSheet({
       if (!garages || garages.length === 0) return 0;
       const fk = (item.keyword || item.title || '').toLowerCase().trim();
       return garages.filter((g) => {
+        const activeSvcs = Array.isArray(g.services)
+          ? g.services.filter((s: any) => s && s.isActive !== false && (!s.isCustom || s.status === 'Approved'))
+          : [];
+        const hasExplicitServices = Boolean((g as any).servicesConfigured) || activeSvcs.length > 0;
+        const isLegacyConfigured = !hasExplicitServices && g.pricing?.isConfigured === true;
+
         if (fk.includes('mot')) {
-          return Boolean(g.pricing?.mot?.standalonePrice || g.pricing?.isConfigured || (Array.isArray(g.services) && g.services.some((s: any) => isServiceMatch(s, fk))));
+          return Boolean(
+            activeSvcs.some((s: any) => isServiceMatch(s, fk)) ||
+            (isLegacyConfigured && (g.pricing?.mot?.standalonePrice || g.pricing?.isConfigured))
+          );
         }
         if (fk.includes('full') || fk.includes('interim') || fk.includes('major') || fk.includes('oil') || fk.includes('service')) {
-          return Boolean(g.pricing?.servicing || g.pricing?.servicingTiers || g.pricing?.isConfigured || (Array.isArray(g.services) && g.services.some((s: any) => isServiceMatch(s, fk))));
+          return Boolean(
+            activeSvcs.some((s: any) => isServiceMatch(s, fk)) ||
+            (isLegacyConfigured && (g.pricing?.servicing || g.pricing?.servicingTiers || g.pricing?.isConfigured))
+          );
         }
         if (Array.isArray(g.pricing?.customProducts)) {
           if (g.pricing.customProducts.some((p: any) => (p.name || '').toLowerCase().includes(fk))) return true;
         }
-        return Array.isArray(g.services) && g.services.some((s: any) => isServiceMatch(s, fk));
+        return activeSvcs.some((s: any) => isServiceMatch(s, fk));
       }).length;
     },
     [garages]
