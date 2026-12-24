@@ -671,49 +671,17 @@ export default function GarageDetailScreen({ route, navigation }: any) {
     const isWorkingDay = workingDays.some((w: string) => w.toLowerCase() === dayName.toLowerCase());
     if (!isWorkingDay) return false;
 
-    // DVSA 30-day pre-booking rule check
-    if (selectedVehicle?.motExpiryDate) {
-      const expDate = new Date(selectedVehicle.motExpiryDate);
-      expDate.setHours(0, 0, 0, 0);
-      const daysLeft = Math.ceil((expDate.getTime() - currentToday.getTime()) / (1000 * 60 * 60 * 24));
-
-      if (daysLeft > 30) {
-        // Only allow dates within the 30-day window leading up to expiry
-        const windowStart = new Date(expDate);
-        windowStart.setDate(windowStart.getDate() - 30);
-        windowStart.setHours(0, 0, 0, 0);
-
-        if (d < windowStart || d > expDate) {
-          return false;
-        }
-      }
-    }
-
     return true;
-  }, [garage?.workingDays, selectedVehicle]);
+  }, [garage?.workingDays]);
 
-  const getFirstSelectableDate = useCallback((forVehicle?: any) => {
-    const veh = forVehicle !== undefined ? forVehicle : selectedVehicle;
+  const getFirstSelectableDate = useCallback((_forVehicle?: any) => {
     const currentToday = new Date();
     currentToday.setHours(0, 0, 0, 0);
 
     const workingDays = garage?.workingDays || ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     const daysMap = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-    let start = new Date(currentToday);
-    if (veh?.motExpiryDate) {
-      const expDate = new Date(veh.motExpiryDate);
-      expDate.setHours(0, 0, 0, 0);
-      const daysLeft = Math.ceil((expDate.getTime() - currentToday.getTime()) / (1000 * 60 * 60 * 24));
-      if (daysLeft > 30) {
-        const windowStart = new Date(expDate);
-        windowStart.setDate(windowStart.getDate() - 30);
-        windowStart.setHours(0, 0, 0, 0);
-        if (windowStart > start) {
-          start = windowStart;
-        }
-      }
-    }
+    const start = new Date(currentToday);
 
     // Scan up to 90 days ahead for the first valid working day
     for (let i = 0; i < 90; i++) {
@@ -726,7 +694,7 @@ export default function GarageDetailScreen({ route, navigation }: any) {
       }
     }
     return currentToday;
-  }, [garage?.workingDays, selectedVehicle]);
+  }, [garage?.workingDays]);
 
   const handlePrevMonth = () => {
     const prev = new Date(currentViewDate.getFullYear(), currentViewDate.getMonth() - 1, 1);
@@ -1157,24 +1125,6 @@ export default function GarageDetailScreen({ route, navigation }: any) {
         `${selectedVehicle.registrationNumber} already has an active booking.`
       );
       return;
-    }
-
-    const daysLeft = getDaysUntilExpiry(selectedVehicle.motExpiryDate);
-    // If vehicle is in pre-booking mode (>30 days away) and booking contains MOT, ensure booking date is within the 30-day window before expiry
-    if (hasMot && daysLeft > 30) {
-      const expDate = new Date(selectedVehicle.motExpiryDate);
-      const minDate = new Date(expDate);
-      minDate.setDate(minDate.getDate() - 30);
-      minDate.setHours(0, 0, 0, 0);
-      const selD = new Date(selectedDate);
-      selD.setHours(0, 0, 0, 0);
-      if (selD < minDate) {
-        Alert.alert(
-          'Pre-Booking Window',
-          `Under DVSA rules, MOT pre-booking slots must be within 30 days of your expiry date (${formatDisplayDate(selectedVehicle.motExpiryDate)}).\nPlease select an appointment date on or after ${formatDisplayDate(minDate.toISOString())}.`
-        );
-        return;
-      }
     }
 
     if (!selectedDate) {
@@ -2924,13 +2874,13 @@ export default function GarageDetailScreen({ route, navigation }: any) {
                           badgeBg = theme.colors.error + '18';
                           badgeColor = theme.colors.error;
                           statusIconName = 'alert-circle';
-                        } else if (daysLeft <= 30) {
+                        } else if (daysLeft <= 45) {
                           badgeText = `${daysLeft}d left (Book Now)`;
                           badgeBg = theme.colors.success + '18';
                           badgeColor = theme.colors.success;
                           statusIconName = 'check-circle-outline';
                         } else {
-                          badgeText = `Pre-Book (${daysLeft}d left)`;
+                          badgeText = `Book Anytime (${daysLeft}d left)`;
                           badgeBg = theme.colors.primary + '18';
                           badgeColor = theme.colors.primary;
                           statusIconName = 'calendar-clock';
@@ -3088,11 +3038,11 @@ export default function GarageDetailScreen({ route, navigation }: any) {
                               <Text style={{ fontFamily: fonts.bold }}>Already Booked:</Text> {selectedVehicle.registrationNumber} already has an active confirmed booking.
                             </Text>
                           </View>
-                        ) : getDaysUntilExpiry(selectedVehicle.motExpiryDate) > 30 ? (
+                        ) : hasMot && getDaysUntilExpiry(selectedVehicle.motExpiryDate) > 30 ? (
                           <View style={[styles.inlineNotice, { backgroundColor: theme.colors.primary + '15', borderColor: theme.colors.primary + '30' }]}>
                             <MaterialCommunityIcons name="calendar-clock" size={18} color={theme.colors.primary} style={{ marginRight: 8 }} />
                             <Text style={[styles.inlineNoticeText, { color: theme.colors.text }]}>
-                              <Text style={{ fontFamily: fonts.bold }}>Pre-Booking Active:</Text> Showing slots within the 30-day renewal window ({selectedVehicle.registrationNumber} expires {formatDisplayDate(selectedVehicle.motExpiryDate)}).
+                              <Text style={{ fontFamily: fonts.bold }}>Early MOT Booking:</Text> You can book an MOT up to 45 days before expiry or anytime before {formatDisplayDate(selectedVehicle.motExpiryDate)} (booking more than 1 month early resets your next MOT anniversary date).
                             </Text>
                           </View>
                         ) : getDaysUntilExpiry(selectedVehicle.motExpiryDate) <= 0 ? (

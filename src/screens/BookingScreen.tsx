@@ -377,24 +377,6 @@ export default function BookingScreen({ route, navigation }: any) {
     
     // Sundays (Garages closed)
     if (date.getDay() === 0) return false;
-
-    // DVSA 30-day rule check
-    if (selectedVehicle?.motExpiryDate) {
-      const expDate = new Date(selectedVehicle.motExpiryDate);
-      expDate.setHours(0, 0, 0, 0);
-      const daysLeft = Math.ceil((expDate.getTime() - currentToday.getTime()) / (1000 * 60 * 60 * 24));
-
-      if (daysLeft > 30) {
-        // Only allow dates within the 30-day window leading up to expiry
-        const windowStart = new Date(expDate);
-        windowStart.setDate(windowStart.getDate() - 30);
-        windowStart.setHours(0, 0, 0, 0);
-
-        if (date < windowStart || date > expDate) {
-          return false;
-        }
-      }
-    }
     
     return true;
   };
@@ -461,27 +443,9 @@ export default function BookingScreen({ route, navigation }: any) {
       return;
     }
 
-    if (selectedVehicle?.motExpiryDate) {
-      const expDate = new Date(selectedVehicle.motExpiryDate);
-      expDate.setHours(0, 0, 0, 0);
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const daysLeft = Math.ceil((expDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-
-      if (daysLeft > 30) {
-        const windowStart = new Date(expDate);
-        windowStart.setDate(windowStart.getDate() - 30);
-        if (windowStart.getDay() === 0) {
-          windowStart.setDate(windowStart.getDate() + 1);
-        }
-        setSelectedDate(formatLocalDate(windowStart));
-        setCurrentViewDate(new Date(windowStart.getFullYear(), windowStart.getMonth(), 1));
-      } else {
-        const todayISO = getTodayISOString();
-        setSelectedDate(todayISO);
-        setCurrentViewDate(new Date());
-      }
-    }
+    const todayISO = getTodayISOString();
+    setSelectedDate(todayISO);
+    setCurrentViewDate(new Date());
   }, [selectedVehicle, isReschedule, bookedDateFormatted, bookedDateRaw, bookedSlotTime]);
 
   const formatDateInput = (text: string) => {
@@ -757,31 +721,6 @@ export default function BookingScreen({ route, navigation }: any) {
       return;
     }
 
-    // If vehicle is in pre-booking mode (>30 days away), ensure selected date is within the 30-day window before expiry
-    if (hasMot && selectedVehicle?.motExpiryDate) {
-      const expDate = new Date(selectedVehicle.motExpiryDate);
-      expDate.setHours(0, 0, 0, 0);
-      const currentToday = new Date();
-      currentToday.setHours(0, 0, 0, 0);
-      const daysLeft = Math.ceil((expDate.getTime() - currentToday.getTime()) / (1000 * 60 * 60 * 24));
-      
-      if (daysLeft > 30) {
-        const windowStart = new Date(expDate);
-        windowStart.setDate(windowStart.getDate() - 30);
-        windowStart.setHours(0, 0, 0, 0);
-        const selD = new Date(selectedDate);
-        selD.setHours(0, 0, 0, 0);
-
-        if (selD < windowStart || selD > expDate) {
-          Alert.alert(
-            'DVSA 30-Day Renewal Window',
-            `Under DVSA regulations, you can pre-book MOT slots within the 30-day window before expiry (${selectedVehicle.motExpiryDate?.substring(0, 10)}).\nPlease choose an appointment date between ${windowStart.toISOString().substring(0, 10)} and ${selectedVehicle.motExpiryDate?.substring(0, 10)}.`
-          );
-          return;
-        }
-      }
-    }
-
     if (!selectedGarage) {
       Alert.alert('Error', 'Please select a garage first.');
       return;
@@ -935,19 +874,19 @@ export default function BookingScreen({ route, navigation }: any) {
               </View>
             </View>
 
-            {/* 30-Day Renewal Window Active Notice */}
+            {/* Early MOT Booking Notice (anytime / 45+ days before expiry) */}
             {selectedVehicle && getDaysUntilExpiry(selectedVehicle.motExpiryDate) > 30 && (
               <View style={[styles.rescheduleNotice, { backgroundColor: theme.colors.secondary + '12', borderColor: theme.colors.secondary, marginTop: 12 }]}>
                 <MaterialCommunityIcons name="calendar-clock" size={20} color={theme.colors.secondary} style={{ marginRight: 8 }} />
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontFamily: fonts.bold, color: theme.colors.secondary, fontSize: 13 }}>
-                    Official DVSA 30-Day Renewal Window Active
+                    Early MOT Booking Available
                   </Text>
                   <Text style={[styles.rescheduleNoticeText, { color: theme.colors.text, marginTop: 2 }]}>
                     {selectedVehicle?.registrationNumber} MOT Expiry is {new Date(selectedVehicle.motExpiryDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })} ({(() => {
                       const daysLeft = getDaysUntilExpiry(selectedVehicle.motExpiryDate);
                       return daysLeft >= 0 ? `${daysLeft} days left` : `${Math.abs(daysLeft)} days ago`;
-                    })()}). You can pre-book your test slot within the last 30 days of MOT expiry to preserve your renewal anniversary.
+                    })()}). You can book your MOT up to 45 days before expiry or anytime before your expiry date (booking more than 1 month early resets your next annual MOT due date).
                   </Text>
                 </View>
               </View>
