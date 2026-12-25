@@ -26,6 +26,7 @@ import { isServiceMatch } from '../components/FilterServiceBottomSheet';
 import { validateNewVehicleForm } from '../utils/validationUtils';
 import { buildGarageImageList, excludeBrokenImages, getGalleryViewState } from '../utils/galleryUtils';
 import LoginRequiredModal from '../components/LoginRequiredModal';
+import SelectVehicleBottomSheet from '../components/SelectVehicleBottomSheet';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const ENGINE_CC_BANDS: Array<{
@@ -115,6 +116,7 @@ export default function GarageDetailScreen({ route, navigation }: any) {
   // Booking Flow States
   const [isBookingModalVisible, setIsBookingModalVisible] = useState(false);
   const [isLoginModalVisible, setIsLoginModalVisible] = useState(false);
+  const [vehicleSheetVisible, setVehicleSheetVisible] = useState(false);
   const [ccModalService, setCcModalService] = useState<any | null>(null);
   const [selectedServices, setSelectedServices] = useState<any[]>([]);
   const selectedMotService = selectedServices[0] || null;
@@ -1518,7 +1520,16 @@ export default function GarageDetailScreen({ route, navigation }: any) {
             </View>
 
             {/* Vehicle CC Engine Tier Banner */}
-            <View style={[styles.vehicleTierBanner, { backgroundColor: theme.colors.card, borderColor: theme.colors.border }]}>
+            <TouchableOpacity
+              activeOpacity={activeCustomerVehicles.length > 0 ? 0.8 : 1}
+              onPress={() => {
+                if (activeCustomerVehicles.length > 0) {
+                  setVehicleSheetVisible(true);
+                }
+              }}
+              disabled={activeCustomerVehicles.length === 0}
+              style={[styles.vehicleTierBanner, { backgroundColor: theme.colors.card, borderColor: theme.colors.border }]}
+            >
               <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
                 <View style={[styles.tierIconBadge, { backgroundColor: theme.colors.primary + '18' }]}>
                   <MaterialCommunityIcons name="engine" size={18} color={theme.colors.primary} />
@@ -1534,7 +1545,7 @@ export default function GarageDetailScreen({ route, navigation }: any) {
                     {selectedVehicle?.engineSize ? ` (${selectedVehicle.engineSize})` : ''} • Exact CC quote active
                   </Text>
                 </View>
-                {activeCustomerVehicles.length > 1 && (
+                {activeCustomerVehicles.length > 0 && (
                   <TouchableOpacity
                     style={{
                       paddingHorizontal: 8,
@@ -1545,11 +1556,7 @@ export default function GarageDetailScreen({ route, navigation }: any) {
                       flexDirection: 'row',
                       alignItems: 'center',
                     }}
-                    onPress={() => {
-                      const currIdx = activeCustomerVehicles.findIndex(v => (v.id || v._id) === (selectedVehicle?.id || selectedVehicle?._id));
-                      const nextIdx = (currIdx + 1) % activeCustomerVehicles.length;
-                      setSelectedVehicle(activeCustomerVehicles[nextIdx]);
-                    }}
+                    onPress={() => setVehicleSheetVisible(true)}
                   >
                     <MaterialCommunityIcons name="swap-horizontal" size={14} color={theme.colors.primary} style={{ marginRight: 3 }} />
                     <Text style={{ fontFamily: fonts.bold, fontSize: 11, color: theme.colors.primary }}>
@@ -1558,7 +1565,7 @@ export default function GarageDetailScreen({ route, navigation }: any) {
                   </TouchableOpacity>
                 )}
               </View>
-            </View>
+            </TouchableOpacity>
 
             {/* Services Cards List */}
             {displayServices.length === 0 ? (
@@ -1696,7 +1703,7 @@ export default function GarageDetailScreen({ route, navigation }: any) {
                                 color: hasCcRates ? theme.colors.primary : theme.colors.placeholder,
                               }}
                             >
-                              {hasCcRates ? 'See pricing acc to CC' : 'View rate details'}
+                              {hasCcRates ? <Text>See pricing according to CC</Text> : 'View rate details'}
                             </Text>
                             <MaterialCommunityIcons
                               name="chevron-right"
@@ -3666,6 +3673,15 @@ export default function GarageDetailScreen({ route, navigation }: any) {
         onLogin={() => navigation.navigate('Login')}
         title="Please Login First"
         message={`You need to be logged in to book an appointment with ${garage?.name || 'this garage'}. Please sign in to your customer account to continue.`}
+      />
+
+      <SelectVehicleBottomSheet
+        visible={vehicleSheetVisible}
+        onClose={() => setVehicleSheetVisible(false)}
+        vehicles={activeCustomerVehicles}
+        selectedVehicle={selectedVehicle}
+        onSelectVehicle={(veh) => setSelectedVehicle(veh)}
+        onAddVehiclePress={() => navigation.navigate(token ? 'My Portal' : 'Login')}
       />
     </View>
   );

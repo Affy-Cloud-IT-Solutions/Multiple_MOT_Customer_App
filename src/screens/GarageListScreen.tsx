@@ -33,6 +33,7 @@ import {
 import CustomerHeader from '../components/CustomerHeader';
 import SelectAreaBottomSheet from '../components/SelectAreaBottomSheet';
 import FilterServiceBottomSheet, { isServiceMatch } from '../components/FilterServiceBottomSheet';
+import SelectVehicleBottomSheet from '../components/SelectVehicleBottomSheet';
 import LoginRequiredModal from '../components/LoginRequiredModal';
 import LoadMoreFooter from '../components/LoadMoreFooter';
 import { usePaginatedList } from '../hooks/usePaginatedList';
@@ -77,7 +78,7 @@ const GarageLogo = ({ uri, name, theme }: any) => {
 
 export default function GarageListScreen({ route, navigation }: any) {
   const { theme } = useAppTheme();
-  const { user, token, userLocation, setUserLocation, isOutsideUK, authFetch } = useAppValues();
+  const { user, token, userLocation, setUserLocation, isOutsideUK, authFetch, vehicles, customers } = useAppValues();
 
   const [searchQuery, setSearchQuery] = useState(route?.params?.searchQuery || route?.params?.search || '');
   const [activeServiceFilters, setActiveServiceFilters] = useState<string[]>(() => {
@@ -107,7 +108,49 @@ export default function GarageListScreen({ route, navigation }: any) {
   const [fetchingLocation, setFetchingLocation] = useState<boolean>(false);
   const [areaModalVisible, setAreaModalVisible] = useState(false);
   const [serviceModalVisible, setServiceModalVisible] = useState(false);
+  const [vehicleModalVisible, setVehicleModalVisible] = useState(false);
   const [loginModalVisible, setLoginModalVisible] = useState(false);
+
+  const customerId = user?.customerId || user?.id || '';
+  const matchedCustomer: any = useMemo(() => {
+    if (!customerId) return null;
+    return customers.find((c) =>
+      String(c.id).toLowerCase() === String(customerId).toLowerCase() ||
+      String(c._id).toLowerCase() === String(customerId).toLowerCase()
+    ) || null;
+  }, [customers, customerId]);
+
+  const activeCustomerVehicles = useMemo(() => {
+    if (!token || !Array.isArray(vehicles)) return [];
+    return vehicles.filter((v) =>
+      (
+        (v.customerId && (
+          String(v.customerId).toLowerCase() === String(matchedCustomer?.id || '').toLowerCase() ||
+          String(v.customerId).toLowerCase() === String(matchedCustomer?._id || '').toLowerCase() ||
+          String(v.customerId).toLowerCase() === String(customerId).toLowerCase() ||
+          String(v.customerId).toLowerCase() === String(user?.id || '').toLowerCase()
+        )) ||
+        (!v.customerId && user?.role === 'customer')
+      ) && v.status !== 'Sold' && v.status !== 'Scrapped'
+    );
+  }, [vehicles, matchedCustomer, customerId, user, token]);
+
+  const [selectedVehicle, setSelectedVehicle] = useState<any>(
+    () => route?.params?.selectedVehicle || route?.params?.vehicle || null
+  );
+  const userClearedVehicleRef = useRef(false);
+
+  useEffect(() => {
+    const paramVeh = route?.params?.selectedVehicle || route?.params?.vehicle;
+    if (paramVeh) {
+      userClearedVehicleRef.current = false;
+      setSelectedVehicle(paramVeh);
+      return;
+    }
+    if (!userClearedVehicleRef.current && !selectedVehicle && activeCustomerVehicles.length > 0) {
+      setSelectedVehicle(activeCustomerVehicles[0]);
+    }
+  }, [route?.params?.selectedVehicle, route?.params?.vehicle, activeCustomerVehicles]);
 
   // Google Places Street Predictions
   const [streetPredictions, setStreetPredictions] = useState<GooglePlacePrediction[]>([]);
@@ -530,7 +573,7 @@ export default function GarageListScreen({ route, navigation }: any) {
           .filter(Boolean)
       : [];
 
-    const activeVeh = route?.params?.selectedVehicle || route?.params?.vehicle;
+    const activeVeh = selectedVehicle;
     const vehCc = activeVeh?.engineCapacity ? Number(activeVeh.engineCapacity) : undefined;
     const vehBracket = resolveEngineBracket(vehCc);
 
@@ -561,8 +604,8 @@ export default function GarageListScreen({ route, navigation }: any) {
           serviceTitle: activeServiceTitle,
           serviceTitles: activeServiceTitles,
           searchQuery, 
-          vehicle: route?.params?.vehicle || route?.params?.selectedVehicle,
-          selectedVehicle: route?.params?.selectedVehicle || route?.params?.vehicle,
+          vehicle: selectedVehicle,
+          selectedVehicle: selectedVehicle,
         })}
       >
         <GarageLogo 
@@ -658,8 +701,8 @@ export default function GarageListScreen({ route, navigation }: any) {
                     serviceTitle: activeServiceTitle,
                     serviceTitles: activeServiceTitles,
                     autoOpenBooking: true,
-                    vehicle: route?.params?.vehicle || route?.params?.selectedVehicle,
-                    selectedVehicle: route?.params?.selectedVehicle || route?.params?.vehicle,
+                    vehicle: selectedVehicle,
+                    selectedVehicle: selectedVehicle,
                   });
                 }}
                 activeOpacity={0.8}
@@ -832,6 +875,36 @@ export default function GarageListScreen({ route, navigation }: any) {
             );
           })}
         </View>
+      )}
+
+      {/* Vehicle Switch Bar (when logged in with vehicles or vehicle selected) */}
+      {(activeCustomerVehicles.length > 0 || Boolean(selectedVehicle)) && (
+        <TouchableOpacity
+          activeOpacity={0.8}
+          onPress={() => setVehicleModalVisible(true)}
+          style={[
+            styles.vehicleSwitchBanner,
+            { backgroundColor: theme.colors.card, borderColor: theme.colors.border },
+          ]}
+        >
+          <View style={[styles.vehicleSwitchIconWrap, { backgroundColor: theme.colors.primary + '14' }]}>
+            <MaterialCommunityIcons name="car-outline" size={16} color={theme.colors.primary} />
+          </View>
+          <View style={{ flex: 1, marginRight: 8 }}>
+            <Text style={[styles.vehicleSwitchName, { color: theme.colors.text }]} numberOfLines={1}>
+              {selectedVehicle
+                ? `${selectedVehicle.registrationNumber || selectedVehicle.registration || ''} • ${[selectedVehicle.make, selectedVehicle.model].filter(Boolean).join(' ')}`
+                : 'Standard 1.6L Vehicle Rates'}
+            </Text>
+            <Text style={[styles.vehicleSwitchSub, { color: theme.colors.placeholder }]} numberOfLines={1}>
+              Engine Band: {CC_BRACKET_NAMES[resolveEngineBracket(selectedVehicle?.engineCapacity || selectedVehicle?.engineSize)] || '1501 - 2000cc'}
+            </Text>
+          </View>
+          <View style={[styles.vehicleSwitchBtn, { backgroundColor: theme.colors.primary + '15' }]}>
+            <MaterialCommunityIcons name="swap-horizontal" size={14} color={theme.colors.primary} style={{ marginRight: 3 }} />
+            <Text style={[styles.vehicleSwitchBtnText, { color: theme.colors.primary }]}>Switch</Text>
+          </View>
+        </TouchableOpacity>
       )}
 
       {/* Near Me Active Badge (when inside UK) */}
@@ -1126,6 +1199,19 @@ export default function GarageListScreen({ route, navigation }: any) {
           </TouchableOpacity>
         </View>
       )}
+
+      <SelectVehicleBottomSheet
+        visible={vehicleModalVisible}
+        onClose={() => setVehicleModalVisible(false)}
+        vehicles={activeCustomerVehicles}
+        selectedVehicle={selectedVehicle}
+        onSelectVehicle={(veh) => {
+          userClearedVehicleRef.current = !veh;
+          setSelectedVehicle(veh);
+        }}
+        onAddVehiclePress={() => navigation.navigate(token ? 'My Portal' : 'Login')}
+        allowClear
+      />
 
       <LoginRequiredModal
         visible={loginModalVisible}
@@ -1679,5 +1765,43 @@ const styles = StyleSheet.create({
   },
   recArrowWrap: {
     paddingLeft: 8,
+  },
+  vehicleSwitchBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: 16,
+    marginBottom: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  vehicleSwitchIconWrap: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 8,
+  },
+  vehicleSwitchName: {
+    fontFamily: fonts.bold,
+    fontSize: 12.5,
+  },
+  vehicleSwitchSub: {
+    fontFamily: fonts.medium,
+    fontSize: 11,
+    marginTop: 1,
+  },
+  vehicleSwitchBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 7,
+  },
+  vehicleSwitchBtnText: {
+    fontFamily: fonts.bold,
+    fontSize: 11,
   },
 });
